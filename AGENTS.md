@@ -15,3 +15,10 @@
 
 - Ao final de cada relatório, liste separadamente as propostas relevantes que dependem de aprovação do proprietário. Identifique cada proposta para permitir aprovação individual ou conjunta.
 - Consulte [Decisões](docs/ecossistema/DECISOES.md) antes de definir comportamento, [Arquitetura](docs/ecossistema/ARQUITETURA.md) antes de cruzar módulos e [Plano de modernização](docs/ecossistema/PLANO_MODERNIZACAO.md) antes de iniciar uma etapa. A aprovação de uma direção não autoriza sua execução.
+
+## Responsabilidades e aprovação
+
+- Codex é o único executor habitual das alterações no repositório. Implementa, testa e executa branches, commits, publicação, Pull Requests e merges quando autorizados pelo proprietário.
+- ChatGPT atua como arquiteto, mentor e revisor independente. Usa sua integração com o GitHub para consultas e verificações. Qualquer exceção de escrita exige autorização expressa do proprietário.
+- Fluxo oficial: planejamento pelo ChatGPT → aprovação do proprietário → implementação e testes pelo Codex → publicação do PR pelo Codex → revisão independente pelo ChatGPT → autorização do proprietário → merge pelo Codex → verificação final.
+- A autorização para implementar ou publicar não autoriza o merge. Solicite autorização expressa para o merge após a revisão independente.

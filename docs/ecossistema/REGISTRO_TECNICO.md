@@ -37,3 +37,17 @@ A execução aprovada ocorreu no commit `5360ec9458eec4e0a50847ffb0f1d18d5396d59
 ## Limitações abertas
 
 No Cloud, a suíte rodou com adaptador temporário de imports e Node 24, com 17 aprovados. Bun e ferramentas de build do projeto estavam ausentes. A abertura de socket local e a renderização headless foram bloqueadas. A inspeção do APK foi estática. Build Android, assinatura, atualização sobre a instalação antiga, interface mobile renderizada, PWA e Firebase seguem sem validação. Consulte a [auditoria consolidada](AUDITORIA_TECNICA.md).
+
+## Consolidação documental e encerramento técnico da fase 01
+
+O proprietário autorizou expressamente a integração do [PR #3](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/3), executada pelo arquiteto por meio da integração GitHub. A main anterior estava em `6efc5e9ddd24a0a8e6960389f0c233eb662bf995`. O commit documental aprovado é `e564b7d038958faaa8092b2247b0b656bcd12414`, e o merge passou a ser a referência oficial em `5939ed47a1e101aa3d27e27034e8629c5cb775f6`.
+
+- **Validação automática anterior ao merge.** A [execução do PR #3](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46277563944) terminou com sucesso. Passaram a instalação congelada, TypeScript, 17 testes via tsx, build Vite isolado e as verificações de integridade do lockfile e dos assets Android. O run validou o commit do PR, antes da integração.
+- **Verificação independente do arquiteto, conforme relatada pelo proprietário.** O conteúdo integrado corresponde ao aprovado nos oito documentos, com 340 linhas adicionadas e 22 removidas. Código funcional, dependências, lockfile, workflows e documentos legados foram preservados.
+- **Verificação posterior do Codex.** A integração GitHub confirmou o PR fechado como merged, a main no SHA esperado e o merge com os dois pais previstos. As árvores do commit aprovado e do merge têm o mesmo identificador, `58ef4025e11576974aa774b34fb9444c98ab2654`. A comparação com a main anterior confirmou somente os oito documentos, com 340 adições e 22 remoções.
+
+## Padronização da execução no repositório
+
+O proprietário aprovou o retorno do fluxo centralizado no Codex. Codex é o executor habitual de implementação, testes, branches, commits, publicação, PRs e merges autorizados. ChatGPT planeja, orienta e revisa de forma independente e usa sua integração GitHub para leitura, salvo exceção expressa. O proprietário aprovou a formalização em [AGENTS.md](../../AGENTS.md) e delegou ao Codex a atualização final do roadmap e deste registro. O merge exige autorização própria após a revisão independente.
+
+A fase 01 está concluída tecnicamente. O encerramento administrativo aguarda a integração e a conferência desta atualização final. A fase 02 permanece sem início.
