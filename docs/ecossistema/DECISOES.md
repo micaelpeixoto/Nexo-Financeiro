@@ -11,8 +11,50 @@
 - D08: priorizar a base web e manter Android nos planos (P02 aprovada).
 - D09: manter `AGENTS.md` na raiz e os quatro documentos globais em `docs/ecossistema/`, preservando os seis documentos anteriores (P03 aprovada).
 
-## Propostas pendentes de aprovação ou validação
-- P01: Nexo Hub como proposta futura. Arquitetura definitiva e estratégia de sincronização local/remota pendentes da auditoria técnica.
-- P04: provedores de IA, regras de migração e integração, modelo de dados.
+## Consolidação aprovada — fases 01.2 a 01.7
 
-Não confundir intenção aprovada com funcionalidade implementada.
+### Governança e produto
+
+- **D10 — Fluxo de trabalho.** Desenvolvimento incremental pelo celular, GitHub para versionamento e Codex para implementação e testes. Revisão antes do merge. Propostas relevantes que dependem de aprovação devem aparecer separadas ao final de cada relatório, identificadas para aprovação individual ou conjunta.
+- **D11 — Navegação e identidade.** Preservar carmim, escuro e branco e a direção do protótipo aprovado. Destacar saldo livre. Manter **Metas** na navegação e **Reserva e Metas** como título da tela. Cada informação terá um local principal de consulta. Validar legibilidade, acessibilidade e telas pequenas.
+- **D12 — Simplificação.** Carteira pessoal única, sem gerenciamento de contas, transferências bancárias pessoais, cartões, faturas ou categorias personalizadas. Retirar anexos permanentes na modernização. Envelopes foram retirados do fluxo e não serão reativados. Retirar o PIN somente depois de validar autenticação Google, regras de acesso e proteção local. Preservar legados e backups.
+
+### Regras do Financeiro
+
+- **D13 — Lançamentos.** Recebimentos visíveis em Salário e Extra. Despesas, Lazer e Reserva e Metas são os três pilares. Separar vencimento de data efetiva e contabilizar o realizado pela data efetiva. Sugerir a data atual, permitir alteração e preservar o vencimento e a identificação de atrasos. Permitir desfazer baixa sem excluir o lançamento. Vincular reembolsos e estornos ao original, sem classificá-los como Salário ou Extra.
+- **D14 — Orçamento.** Manter os modos fixo e percentual, sem híbrido. Percentuais personalizados totalizam 100% e usam somente recebimentos efetivos do mês. O saldo anterior fica livre e fora da receita e da base percentual. O orçamento fixo pode superar os recebimentos do mês, com alerta e sem bloqueio obrigatório. Aplicar a configuração somente ao mês escolhido ou a partir dele para os meses seguintes. Preservar as configurações históricas, salvo correção intencional autorizada pelo usuário. Exibir limites diários úteis e corridos. Dias úteis iniciais são segunda a sexta, sem calendário de feriados. Limite orçamentário e dinheiro disponível são indicadores distintos.
+- **D15 — Reserva e metas.** Aportar do saldo livre à reserva geral ou à meta, resgatar da reserva geral para o livre e realocar entre reserva geral e metas. Movimentos internos preservam o patrimônio, que soma saldo livre, reserva geral e valores em metas sem duplicidade. Escolher o destino do saldo restante ao concluir ou cancelar uma meta. Registrar o gasto efetivo com recursos da meta uma única vez. Não aportar automaticamente a sobra mensal. O indicador mensal de reserva soma novos aportes menos resgates para o saldo livre e exclui realocações internas. Sem recebimentos, o percentual efetivamente guardado fica indisponível e o valor líquido permanece visível.
+- **D16 — Valores e séries.** Usar centavos inteiros. Parcelar despesas com quantidade personalizada, atalhos opcionais e soma exata. Recorrências mensais e anuais, sem semanal. Permitir editar uma ocorrência ou as futuras pendentes, preservando pagamentos realizados.
+- **D17 — Relatórios e complementos.** Consolidar Resumo Financeiro, Evolução Financeira e Demonstrativo Financeiro. Períodos: mês atual, mês passado, ano e personalizado. Usar percentual efetivamente guardado no lugar de “economizado”. Preservar CSV e backup JSON independente. Retirar retrospectiva anual, relatórios em imagem e relatórios específicos de contas e cartões na modernização. Preservar e aprimorar calendário e demonstração, simplificar notificações, aprimorar sugestões determinísticas, atualizar tutorial e manter redefinição protegida. Perfil poderá integrar o login Google. Assinaturas seguem em avaliação.
+
+### Arquitetura, Vendas e integração — 12 decisões da 01.6
+
+| ID | Decisão aprovada |
+|---|---|
+| D18 | Aplicativo web único, com módulos internos. |
+| D19 | Validar localmente antes de avaliar Firestore Spark. |
+| D20 | Permitir consultas offline conforme a disponibilidade dos dados. Consultar após fechar e reabrir depende de armazenamento persistente disponível e validado. Manter rascunhos persistentes. A primeira confirmação de operação sincronizada exige conexão, ação do usuário e revalidação. Rascunhos não alteram saldo, estoque ou dívida. |
+| D21 | A fase 02 usa persistência local, com IndexedDB como candidato inicial. Na futura integração Firebase, iniciar o cache remoto em memória. Persistência desse cache em disco só após validação em aparelho confiável. |
+| D22 | Estoque com custo médio ponderado e preservação do custo histórico de cada venda. |
+| D23 | Reconhecer venda fiada e custo na entrega. Recebimentos posteriores reduzem a dívida e aumentam o caixa sem registrar a venda novamente. |
+| D24 | Vincular estorno ao original. Repor estoque somente em devolução aproveitável. |
+| D25 | Limitar retirada de lucro simultaneamente ao caixa e ao lucro disponível e alertar sobre reposição e compromissos. |
+| D26 | Classificar retirada efetiva de lucro como Extra na carteira pessoal e incluí-la na base percentual. Devolução de capital é movimentação patrimonial distinta, sem nova receita. |
+| D27 | Backup integrado como principal. Restauração parcial condicionada à consistência dos vínculos. |
+| D28 | Preservar o app antigo e um backup final independente. Migrar manualmente os dados necessários, com corte definido após validação do novo app. Conversor completo de backups antigos não é requisito inicial. |
+| D29 | Estrutura modular com contratos explícitos. Preservar atomicidade, idempotência, isolamento dos dados pessoais e comerciais e cálculos determinísticos. |
+
+### Infraestrutura e preservação
+
+- **D30 — Entrega.** GitHub Actions é a referência de validação web confirmada. Pages apenas para demonstrador fictício. Avaliar Firebase Hosting clássico e Firestore no Spark, em projeto separado da barbearia, com Google e autorização restrita ao proprietário. Não ativar Blaze. Android é complementar após estabilização da web.
+- **D31 — Recuperação.** Backup em JSON versionado e independente da sincronização, com validação estrutural e semântica, prévia e cópia preventiva. Preservar a base anterior em caso de falha. O JSON pode conter informações financeiras sensíveis. Validação de integridade verifica consistência, e a criptografia permanece em avaliação. Não publicar backups financeiros reais no GitHub. Na migração manual, reconciliar saldo inicial, pendências, parcelas futuras, reserva e metas, eliminando sobreposição entre saldo inicial e registros cadastrados.
+- **D32 — Planejamento.** A divisão em dez subetapas e a sequência do [plano](PLANO_MODERNIZACAO.md) estão aprovadas. A 02.7 se divide em persistência inicial (02.7-A) e backup e restauração (02.7-B). IndexedDB é o candidato inicial de armazenamento local. A interface e a usabilidade serão validadas progressivamente em cada implementação.
+
+- **D33 — Regras de borda do Financeiro.** Preservar a soma das parcelas em centavos inteiros, distribuindo centavos residuais a partir das primeiras parcelas. Preservar o dia de referência original de cada série de parcelas. Nos estornos entre meses, manter a operação original e registrar o ajuste na data efetiva. Registrar correções históricas intencionais sem introduzir um sistema complexo de auditoria. Impedir resgates superiores à reserva disponível e impedir a duplicidade da operação.
+- **D34 — Revisão e autorização.** Refinar os detalhes arquiteturais restantes antes das respectivas implementações. Concluir a revisão integral da documentação antes de solicitar autorização para commit, publicação e PR. A aprovação do planejamento não autoriza a implementação nem a ampliação do workflow.
+
+## Questões para revisão
+
+- **P01 — Hub e Compras.** Manter em avaliação até existir uma necessidade demonstrada. A arquitetura de app único foi decidida em D18.
+- **P04 — Detalhes de produto e operação.** Provedor de IA, regras específicas de migração, configuração final de sincronização e detalhes de apresentação ou reversão ainda precisam de validação. A direção aprovada consta em D19–D31.
+- A aprovação das regras recentes não altera retroativamente os documentos legados. Consulte as divergências no [relatório técnico](AUDITORIA_TECNICA.md) e as propostas numeradas ao final do [plano](PLANO_MODERNIZACAO.md).

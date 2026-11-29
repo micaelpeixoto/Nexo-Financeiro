@@ -1,23 +1,25 @@
 # Visão do Ecossistema Nexo
 
 ## Propósito
-Aplicativos pessoais integrados, simples, práticos e confiáveis, com meta de custo adicional zero e desenvolvimento prioritariamente pelo celular.
+
+Um aplicativo web de uso pessoal, organizado em módulos, simples de operar e de manter pelo celular. A meta é R$ 0,00 de custo adicional. A identidade carmim, escura e branca e a praticidade da navegação do Nexo original orientam o produto.
 
 ## Módulos
-- Financeiro: controle pessoal, planejamento, extrato, orçamento e metas. Três pilares: Despesas, Lazer e Reserva e Metas.
-- Vendas: doces, clientes, fiado, estoque, lucro, caixa e reposição. Sem validade, código de barras ou gestão fiscal inicialmente.
-- Compras: listas, histórico de preços e ofertas; módulo independente sujeito à avaliação. Reposição inteligente pode começar em Vendas.
-- Inteligência: camada transversal de análise e assistência. O Nexo Hub permanece como proposta futura.
 
-## Integração
-Separar caixa comercial e pessoal. Venda fiada gera recebível, recebimento atualiza caixa comercial; retirada pessoal é registrada sem duplicar renda. Regras exatas serão validadas. Avaliar Firebase Spark separado da barbearia, preservando dados, backups e uso offline quando viável. A prioridade é a base web, com Android mantido nos planos. A estratégia de sincronização e a arquitetura definitiva dependem da auditoria técnica.
+- **Financeiro** — carteira pessoal consolidada, planejamento, extrato, orçamento, reserva e metas. Os pilares são Despesas, Lazer e Reserva e Metas.
+- **Vendas** — produtos, estoque, clientes, vendas, fiado, custos, lucro, caixa comercial e reposição inteligente. Validade, códigos de barras e gestão fiscal ficam fora do escopo inicial.
+- **Inteligência** — regras determinísticas locais no primeiro nível. IA generativa no segundo e assistência integrada entre módulos no terceiro dependem de viabilidade, privacidade e gratuidade. Ações de agentes exigem autorização, e cálculos financeiros permanecem determinísticos.
+- **Compras** — possibilidade futura. A reposição começa em Vendas. Um Hub separado depende de necessidade demonstrada e aprovação.
 
-## Inteligência — classificação interna aprovada
-1. Inteligência programada: regras e cálculos, alertas, projeções, lucro e reposição. Base inicial, sem API de IA.
-2. IA generativa: linguagem natural, explicações, comprovantes, texto/áudio e simulações. Implementação progressiva condicionada a cotas gratuitas, privacidade e viabilidade.
-3. Agente inteligente: consultas entre módulos, pesquisa de ofertas, planejamento e propostas de ações; execução somente autorizada. Objetivo futuro, sem compromisso de implementação ou custo.
+## Direção do produto
 
-Os níveis são complementares e estão aprovados como direção evolutiva, sem obrigação de implementar todos de imediato. Cálculos exatos permanecem em funções determinísticas. Não transmitir dados pessoais a provedores sem avaliação e autorização. Não antecipar infraestrutura complexa.
+A carteira pessoal e o caixa comercial são separados. Operações que cruzam os dois mantêm vínculos explícitos. O usuário tem um local principal para consultar cada informação. A prioridade é web, com Android após estabilização da versão web.
 
-## Filosofia
-O Nexo original é referência de preferências e possível base técnica, não modelo a copiar. Melhorias justificadas são bem-vindas; preservar identidade e autonomia. GitHub para versionamento, Codex para execução e ChatGPT para arquitetura e aprendizado.
+O aplicativo original é referência visual e funcional e pode contribuir com componentes e regras validadas. Seus dados e backups serão preservados. O demonstrador aprovado usa exclusivamente dados fictícios, com publicação em etapa própria. A validação local precede a avaliação de serviços remotos.
+
+## Documentos de referência
+
+- [Decisões aprovadas e questões abertas](DECISOES.md)
+- [Arquitetura e integração](ARQUITETURA.md)
+- [Roadmap](ROADMAP.md) e [plano da fase 02](PLANO_MODERNIZACAO.md)
+- [Auditoria consolidada](AUDITORIA_TECNICA.md) e [registro técnico](REGISTRO_TECNICO.md)

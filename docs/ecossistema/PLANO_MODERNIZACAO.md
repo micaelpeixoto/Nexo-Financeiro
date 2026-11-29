@@ -1,0 +1,102 @@
+# Plano de modernização — fase 02
+
+## Estado e dependências
+
+A divisão em dez subetapas e a ordem abaixo estão aprovadas. A fase 02 só começa após o encerramento oficial da fase 01 e autorização própria. Firebase, migração de dados reais, publicação web e APK estão fora deste plano de execução inicial.
+
+**Organização aprovada:** manter a numeração e antecipar apenas a fundação da 02.7. A 02.1 define a interface de armazenamento, testes e amostras fictícias. A 02.2 usa um adaptador em memória para provar regras. Antes de expor gravações nas subetapas 02.3 a 02.6, uma entrega 02.7-A valida persistência local, versionamento e recuperação mínima. A 02.7-B completa exportação e restauração após estabilizar o esquema usado nessas operações. Interface, usabilidade, acessibilidade e testes são validados progressivamente em cada entrega. A 02.8 e a 02.10 integram a experiência.
+
+Sequência de entrega aprovada: **02.1 → 02.2 → 02.7-A → 02.3 → 02.4 → 02.5 → 02.6 → 02.7-B → 02.8 → 02.9 → 02.10**.
+
+### Proteções comuns
+
+- Um PR por mudança coerente, com base e diff explícitos, revisão do arquiteto e aprovação antes do merge. Usar a linha de base do Actions para comparação.
+- Trabalho isolado com dados fictícios. Preservar cópias do legado e backups. Usar origem, perfil ou namespace separado enquanto houver protótipos gravando dados.
+- Evitar mudanças de dependência, workflow, implantação ou limpeza do legado misturadas a mudanças de regra. Solicitar ampliação do workflow quando houver novos arquivos de testes. A suíte legada de 17 casos permanece referência, mesmo onde seu comportamento não será adotado.
+- Tratar regras pendentes como decisões abertas. Os critérios abaixo não autorizam implementação.
+
+## 02.1 — Estrutura modular e contratos
+
+- **Objetivo e escopo.** Delimitar Financeiro, composição do app e utilitários, com interface de persistência, formato de IDs e lugar de cada teste. Vendas permanece fora da implementação.
+- **Dependência e início.** Fase 01 integrada, autorização de início e revisão das fronteiras propostas em [ARQUITETURA.md](ARQUITETURA.md).
+- **Reaproveitar ou modificar.** Reaproveitar React, Vite, formatação e entrada web. Extrair responsabilidades de App em passos pequenos, mantendo o estado legado isolado.
+- **Risco e dados.** Ciclos de importação ou inicialização indevida do armazenamento antigo. Fixar fixtures separadas antes de mexer em entradas e adaptadores.
+- **Aceite, testes e saída.** Tipos e suíte de referência passam. Teste estrutural confirma que o domínio roda sem React ou Firebase. Contratos e ponto de extensão de testes revisados antes da 02.2.
+
+## 02.2 — Núcleo financeiro e operações monetárias
+
+- **Objetivo e escopo.** Centavos inteiros, validações, soma, divisão, datas civis e contratos das operações. Usar um adaptador em memória para os testes.
+- **Dependência e início.** Contratos da 02.1 e aplicação da regra aprovada para os centavos residuais das parcelas e definição dos limites ainda abertos.
+- **Reaproveitar ou modificar.** Reavaliar funções puras de cálculos e datas. Substituir somas em reais decimais no núcleo novo, mantendo a formatação para exibir BRL.
+- **Risco e dados.** Erro em centavos, valores inválidos e diferenças por fuso. Testar em memória, sem converter ou sobrescrever registros antigos.
+- **Aceite, testes e saída.** R$ 100 em três partes soma 10.000 centavos; testa-se valor mínimo, resto, limite, calendário e entrada inválida. API monetária definida antes das operações que a usam.
+
+## 02.3 — Carteira, lançamentos, baixas e estornos
+
+- **Objetivo e escopo.** Carteira única com Salário, Extra e três pilares, saldo inicial, vencimento e data efetiva, atraso, desfazer baixa e reversões vinculadas.
+- **Dependência e início.** Núcleo da 02.2 e 02.7-A aprovados para gravações. Aplicar a regra aprovada de estorno entre meses: preservar a operação original e registrar o ajuste na data efetiva.
+- **Reaproveitar ou modificar.** Reaproveitar formulário, extrato e detalhe visual. Refatorar troca direta de status. Descontinuar no novo fluxo contas, cartões e categorias personalizadas.
+- **Risco e dados.** Duplicar renda, alterar mês errado ou perder referência. Usar IDs estáveis e fixtures com vencimentos e baixas em meses distintos.
+- **Aceite, testes e saída.** Saldo inicial não soma receita; baixa, desfazer e estorno mantêm o original e reconciliam totais; estornos não entram em Salário ou Extra. Exercitar atraso, cancelamento, estorno em mês posterior e repetição da mesma operação.
+
+## 02.4 — Orçamento e planejamento
+
+- **Objetivo e escopo.** Fixo e percentual, sem híbrido; percentuais somam 100%; aplicação somente no mês escolhido ou a partir dele; preservação do histórico; comparação de planejado, realizado e comprometido; dias úteis e corridos. Teto fixo acima dos recebimentos gera alerta e pode ser mantido.
+- **Dependência e início.** Datas e recebimentos efetivos da 02.3. Definir um registro simples para correções históricas intencionais e revisar a distribuição de centavos dos percentuais.
+- **Reaproveitar ou modificar.** Reaproveitar cards de orçamento e helpers de calendário validados. Substituir fallback, híbrido e configuração que altera a leitura retroativa.
+- **Risco e dados.** Recalcular histórico sem intenção ou confundir teto com saldo disponível. Preservar o histórico e registrar as correções intencionais, sem introduzir um sistema complexo de auditoria. Testar sem tocar bases antigas.
+- **Aceite, testes e saída.** Com R$ 350 de abertura e R$ 2.400 recebidos, tetos 50/30/20 são R$ 1.200, R$ 720 e R$ 480. Testar teto fixo superior à receita com alerta e salvamento permitido, aplicação somente no mês escolhido e aplicação a partir dele. Confirmar que meses anteriores ficam intactos até correção intencional autorizada. Testar também zero de recebimento, fim de semana e limites separados.
+
+## 02.5 — Reserva geral e metas
+
+- **Objetivo e escopo.** Guardar, resgatar, aportar em meta, realocar, concluir, cancelar e utilizar. Exibir patrimônio sem duplicidade e indicador mensal de reserva líquida.
+- **Dependência e início.** Núcleo, carteira e contrato de indicadores do orçamento. Revisar estados de meta e destinos permitidos antes de expor ações. Resgates devem respeitar a reserva disponível e produzir efeito uma única vez.
+- **Reaproveitar ou modificar.** Reusar cards e progresso da tela de Metas. Substituir aporte como despesa e progresso gravado em duplicidade.
+- **Risco e dados.** Contar transferência ou gasto duas vezes, perder saldo restante ou habilitar aporte automático. Criar fixtures com movimentos em ambos os sentidos, mantendo a base original.
+- **Aceite, testes e saída.** Movimentos internos conservam patrimônio. Compra com valor da meta conta uma vez. Conclusão e cancelamento exigem destino explícito. Testar a rejeição de resgate acima da reserva e a repetição de um mesmo resgate sem efeito duplicado. Percentual fica indisponível sem recebimentos, com valor líquido visível.
+
+## 02.6 — Parcelamentos e recorrências
+
+- **Objetivo e escopo.** Quantidade personalizada, preservação do total, recorrências mensal e anual e edição individual ou das futuras pendentes.
+- **Dependência e início.** Centavos e calendário da 02.2, baixas e contratos de lançamento da 02.3. Preservar o dia de referência original dos vencimentos. Ainda é preciso definir a quantidade máxima e os detalhes da edição.
+- **Reaproveitar ou modificar.** Reaproveitar avanço mensal seguro após teste. Refatorar atalhos, grupos e regras de recorrência. O novo fluxo não exige cartão nem oferece frequência semanal.
+- **Risco e dados.** Remover parcela paga, gerar ocorrência duplicada ou perder centavo. Identificar série e ocorrência, persistir data original e trabalhar com séries fictícias antes de qualquer migração.
+- **Aceite, testes e saída.** Somar as parcelas exatamente, atribuir os centavos residuais a partir das primeiras parcelas e preservar o dia de referência ao passar por meses curtos. Testar janeiro a março, ano bissexto e edição de pendentes sem alterar valores e datas efetivas das pagas.
+
+## 02.7 — Persistência local e backup
+
+- **Objetivo e escopo.** **02.7-A:** armazenamento local principal, versões, confirmação de gravação, fixtures e recuperação mínima. **02.7-B:** JSON versionado, prévia, cópia preventiva, ativação segura após validar e formato extensível ao backup integrado.
+- **Dependência e início.** A inicia após 02.1 e 02.2. B completa depois de estabilizar os modelos da 02.3–02.6. Usar IndexedDB como candidato local inicial e confirmar o tratamento de falhas ao validar o adaptador.
+- **Reaproveitar ou modificar.** Reusar ideias de IndexedDB e download manual. Substituir arbitragem por horário entre cópias completas e importação direta no estado ativo.
+- **Risco e dados.** Gravar parcialmente, perder registros ou restaurar vínculos órfãos. Usar namespace separado e manter a cópia anterior recuperável até confirmar a nova.
+- **Aceite, testes e saída.** 02.7-A demonstra persistência local, reabertura, tratamento de quota e preservação da última gravação válida. Testar separadamente a reabertura offline, que depende da aplicação e dos dados disponíveis em armazenamento persistente validado. A futura integração Firebase terá cache remoto inicialmente em memória e rascunhos separados dos saldos oficiais. 02.7-B demonstra exportação e restauração com JSON inválido, versão desconhecida, vínculos quebrados, cancelamento e falha induzida. Restaurar fixture válida reproduz os totais. Tratar JSON como potencialmente sensível e limitar o GitHub a dados fictícios de teste. A integridade do arquivo não fornece criptografia. Criptografia permanece em avaliação. Nenhuma migração real nesta etapa.
+
+## 02.8 — Modernização da interface
+
+- **Objetivo e escopo.** Integrar navegação, identidade, acessibilidade, saldo livre em destaque e feedback de baixa, gravação e erro. Aplicar os padrões essenciais desde as primeiras telas.
+- **Dependência e início.** Fluxos financeiros e persistência validados na linha de base; ambiente autorizado para renderização com fixtures.
+- **Reaproveitar ou modificar.** Reaproveitar carmim, escuro, branco, ícones, navegação e formatação. Refatorar modais e indicadores confusos. Atualizar ajuda e demonstração. Envelopes não voltam; limpeza de anexos e cards legados segue a revisão de cada fluxo. PIN permanece até a validação de segurança posterior.
+- **Risco e dados.** Perder acessibilidade ou misturar demonstração com registros reais. Executar testes em perfil fictício e conferir operação destrutiva e recuperação.
+- **Aceite, testes e saída.** Validar 320, 360 e 390 px, teclado decimal, foco, toque, texto, contraste, estados vazios e reabertura. Revisão do arquiteto e do proprietário antes de consolidar a navegação.
+
+## 02.9 — Relatórios e inteligência determinística
+
+- **Objetivo e escopo.** Resumo Financeiro, Evolução Financeira e Demonstrativo Financeiro; mês atual, mês passado, ano e personalizado; CSV e sugestões por regras.
+- **Dependência e início.** Carteira, orçamento e reserva conciliados; rótulos e critérios de tela revisados. Manter IA generativa fora desta etapa.
+- **Reaproveitar ou modificar.** Reaproveitar agrupamentos, gráficos simples e CSV. Refatorar faixa de datas e exportação. Retirar retrospectiva, imagem e relatórios específicos de contas e cartões da interface nova.
+- **Risco e dados.** Totais duplicados, mês parcial calculado inteiro ou CSV divergente do filtro. Usar a mesma fixture em todas as visões e preservar as exportações históricas.
+- **Aceite, testes e saída.** Painel, extrato, tabela e CSV reconciliam para o mesmo filtro. Mostrar percentual efetivamente guardado e tratar ausência de recebimentos. Testar meses sem movimento, faixas parciais e alertas determinísticos.
+
+## 02.10 — Validação integrada e encerramento
+
+- **Objetivo e escopo.** Conciliar o conjunto web e revisar riscos, limitações e resultados reproduzíveis. Registrar o que fica para a fase 03.
+- **Dependência e início.** Subetapas anteriores revisadas e testes novos incluídos no fluxo de CI, mediante autorização. Definir ambiente de renderização isolado.
+- **Reaproveitar ou modificar.** Usar a linha de base de Node, Bun, TypeScript, tsx e Vite. Comparar com os 17 testes legados e executar a suíte nova, separando falhas do produto de falhas do runner.
+- **Risco e dados.** Confundir build bem-sucedido com validação de uso ou iniciar migração cedo. Ensaiar abertura, backup e recuperação somente com dados fictícios; verificar preservação do app antigo e do bundle.
+- **Aceite, testes e saída.** Fluxos aprovados passam, build Vite isolado mantém lockfile e assets Android, evidências mobile são registradas e riscos remanescentes têm destino no roadmap. Encerramento depende de revisão e aprovação do proprietário. Firebase, publicação e migração continuam sujeitos a autorizações próprias.
+
+## Propostas para aprovação
+
+- **P02-C.** Refinar os detalhes ainda abertos antes da respectiva implementação, incluindo limites de parcelas, casos de edição de séries, arredondamento percentual e o formato mínimo de registro de correções. Usar exemplos fictícios e preservar as regras já aprovadas.
+- **P02-D.** Autorizar a ampliação do workflow somente quando houver novos arquivos de teste, com alteração de CI isolada e revisável.
+- **P02-E.** Após integrar os documentos da fase 01, autorizar separadamente o início da 02.1. Aprovar este plano não inicia implementação.
