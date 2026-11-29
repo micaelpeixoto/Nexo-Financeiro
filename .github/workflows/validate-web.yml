@@ -1,0 +1,71 @@
+name: Validação web
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validacao-web-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate-web:
+    name: Validação web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Obter código
+        id: checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+
+      - name: Configurar Bun
+        uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2.0.2
+        with:
+          bun-version: '1.4.0'
+
+      - name: Registrar versões
+        run: |
+          node --version
+          bun --version
+
+      - name: Instalar dependências com lockfile congelado
+        id: install
+        run: bun install --frozen-lockfile
+
+      - name: Verificar tipos TypeScript
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ./node_modules/.bin/tsc --noEmit
+
+      - name: Executar testes com tsx
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ./node_modules/.bin/tsx --test src/utils/calculations.test.ts
+
+      - name: Compilar web com Vite
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ./node_modules/.bin/vite build --outDir "$RUNNER_TEMP/nexo-web"
+
+      - name: Conferir integridade do lockfile
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: git diff --exit-code HEAD -- bun.lock
+
+      - name: Conferir integridade dos assets Android
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: |
+          git diff --exit-code HEAD -- android/app/src/main/assets
+          changes="$(git status --porcelain=v1 --untracked-files=all --ignored -- android/app/src/main/assets)"
+          if [[ -n "$changes" ]]; then
+            printf '%s\n' "$changes"
+            exit 1
+          fi
