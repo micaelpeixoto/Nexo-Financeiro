@@ -1,0 +1,14 @@
+# Instruções para agentes — Ecossistema Nexo
+
+- Analise antes de modificar; planeje e solicite aprovação para decisões importantes.
+- O aplicativo original é referência, não especificação imutável. Justifique reaproveitamento, refatoração ou substituição. Preserve identidade visual e funcionalidades úteis, salvo mudança aprovada.
+- Mantenha os pilares Despesas, Lazer e Reserva e Metas, sem excesso de categorias na interface.
+- Meta de custo adicional R$ 0,00. Não habilite faturamento ou serviços pagos sem autorização. Firebase Spark em projeto separado da barbearia, condicionado à viabilidade.
+- Preserve dados, backups e compatibilidade de migração. Não utilize dados financeiros reais em testes, logs ou serviços de IA. Não exponha credenciais.
+- Separe finanças comerciais e pessoais; evite duplicidade de lançamentos. Não implemente inicialmente validade, códigos de barras ou gestão fiscal.
+- Cálculos financeiros determinísticos, com testes; IA generativa interpreta resultados, não substitui a lógica contábil. Operações propostas por agentes exigem autorização.
+- Trabalhe incrementalmente em cópia ou branch separada. Não publique, faça merge ou altere main sem aprovação. Confira estado do Git antes e depois.
+- Antes de instalar dependências, confira manifesto, lockfile, versões e permissões. Não contorne controles de segurança. Não execute scripts desconhecidos sem inspeção.
+- Registre comandos, resultados, falhas e limitações; não declare testes ou builds aprovados sem execução. Use dados fictícios e cubra regressões.
+- Explique em português, para iniciante: problema, alternativas, vantagens/desvantagens, recomendação, comandos e critérios de validação. Priorize fluxo pelo celular.
+- Consulte docs/ecossistema/ para visão, roadmap, decisões e registros. Documentos antigos são referências a verificar, não requisitos automaticamente aprovados.
