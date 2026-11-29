@@ -12,4 +12,11 @@
 | 07 | Compras | Decidir se módulo independente agrega valor |
 | 08 | Automação de builds e atualizações | Processo reproduzível e seguro, incluindo avaliação Android |
 
-Nível 1 pode ser desenvolvido nas fases anteriores. Fases são revisáveis com aprovação; nenhuma autoriza automaticamente implementação. A base web tem prioridade, com Android mantido nos planos. A ordem detalhada, a estratégia de sincronização e a arquitetura definitiva dependem da auditoria técnica. A documentação da fase 00 foi aprovada e incorporada à cópia local. A fase 01 ainda não foi concluída. Não usar percentuais como medida de validação.
+## Estado e ordem de trabalho
+
+- **Fase 00 concluída.** A documentação inicial foi integrada pelo [PR #1](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/1). O backup de código da fase 00 foi validado.
+- **Fase 01 em revisão final.** As auditorias foram consolidadas na [auditoria técnica](AUDITORIA_TECNICA.md). A execução web de referência passou e o workflow foi integrado pelo [PR #2](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/2). O encerramento oficial exige revisão documental concluída, PR documental aprovado, integração bem-sucedida à main e verificação posterior da integridade da main. A atualização definitiva deste estado será feita em operação documental autorizada após a confirmação da integração.
+- **Fase 02 ainda não iniciada.** O [plano de modernização](PLANO_MODERNIZACAO.md) registra a sequência aprovada das dez subetapas, com a 02.7 dividida em persistência inicial e backup e restauração. O plano também define dependências, validação progressiva da interface e critérios de aceite. Autorização para planejar não autoriza implementação.
+- A fase 03 avalia o demonstrador fictício, Firebase Spark, login e sincronização. Android permanece complementar após estabilização web. Nível 1 de Inteligência pode aparecer antes da fase 06 quando fizer parte de uma entrega aprovada.
+
+Fases são revisáveis com aprovação. Use critérios verificáveis de saída para registrar avanço.

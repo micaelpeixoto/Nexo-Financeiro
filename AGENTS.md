@@ -12,3 +12,6 @@
 - Registre comandos, resultados, falhas e limitações; não declare testes ou builds aprovados sem execução. Use dados fictícios e cubra regressões.
 - Explique em português, para iniciante: problema, alternativas, vantagens/desvantagens, recomendação, comandos e critérios de validação. Priorize fluxo pelo celular.
 - Consulte docs/ecossistema/ para visão, roadmap, decisões e registros. Documentos antigos são referências a verificar, não requisitos automaticamente aprovados.
+
+- Ao final de cada relatório, liste separadamente as propostas relevantes que dependem de aprovação do proprietário. Identifique cada proposta para permitir aprovação individual ou conjunta.
+- Consulte [Decisões](docs/ecossistema/DECISOES.md) antes de definir comportamento, [Arquitetura](docs/ecossistema/ARQUITETURA.md) antes de cruzar módulos e [Plano de modernização](docs/ecossistema/PLANO_MODERNIZACAO.md) antes de iniciar uma etapa. A aprovação de uma direção não autoriza sua execução.
