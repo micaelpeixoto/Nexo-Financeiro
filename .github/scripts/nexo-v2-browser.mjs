@@ -37,6 +37,58 @@ export async function runScenarios(check, infrastructureFailure) {
   return results;
 }
 
+const snapshot = `(() => {
+  const origin = location.origin;
+  const root = document.documentElement;
+  const body = document.body;
+  if (!root || !body) return {origin, ready: false, domAvailable: false};
+
+  const nav = document.querySelector('nav[aria-label="Navegação principal"]');
+  const active = nav?.querySelectorAll('[aria-current="page"]') ?? [];
+  return {
+    origin,
+    domAvailable: true,
+    ready: document.readyState === 'complete',
+    heading: document.querySelector('#root h1')?.textContent.trim(),
+    development: document.querySelector('.environment-label')?.textContent.trim(),
+    width: innerWidth,
+    height: innerHeight,
+    scrollWidth: Math.max(root.scrollWidth, body.scrollWidth),
+    positions: nav?.children.length,
+    active: [...active].map(item => item.textContent.trim()),
+    disabled: nav?.querySelectorAll('button:disabled').length,
+    fonts: document.fonts.status,
+    loadedJakartaFaces: [...document.fonts].filter(face =>
+      face.family.replace(/['"]/g, '') === 'Plus Jakarta Sans' && face.status === 'loaded').length,
+    storageAccesses: window.__nexoStorageAccesses,
+  };
+})()`;
+
+export async function waitForSnapshot(send, origin, result, now = Date.now, sleep = delay) {
+  const deadline = now() + 20_000;
+  do {
+    const response = await send('Runtime.evaluate', {expression: snapshot, returnByValue: true});
+    assert.equal(response.exceptionDetails, undefined, 'Falha ao inspecionar o DOM');
+    const actual = response.result.value;
+    result.actual = actual;
+    if (actual.domAvailable && actual.ready && actual.origin !== 'null') {
+      assert.equal(actual.origin, origin, 'Origem inesperada no documento');
+      if (actual.heading && actual.development && actual.positions !== undefined && actual.fonts === 'loaded') {
+        return actual;
+      }
+    }
+    const remaining = deadline - now();
+    if (remaining <= 0) break;
+    await sleep(Math.min(200, remaining));
+  } while (now() < deadline);
+
+  const last = result.actual;
+  throw new Error(`Prazo de 20 s excedido ao aguardar o DOM e a montagem do React. Última inspeção: ${JSON.stringify({
+    origin: last?.origin, domAvailable: last?.domAvailable, ready: last?.ready,
+    heading: last?.heading, development: last?.development, positions: last?.positions, fonts: last?.fonts,
+  })}`);
+}
+
 async function main() {
   const [executable, evidence, runnerTemp] = process.argv.slice(2);
   const origin = 'http://127.0.0.1:3001';
@@ -161,27 +213,6 @@ async function main() {
   }
 })()`;
 
-  const snapshot = `(() => {
-  const nav = document.querySelector('nav[aria-label="Navegação principal"]');
-  const active = nav?.querySelectorAll('[aria-current="page"]') ?? [];
-  return {
-    origin: location.origin,
-    ready: document.readyState === 'complete',
-    heading: document.querySelector('#root h1')?.textContent.trim(),
-    development: document.querySelector('.environment-label')?.textContent.trim(),
-    width: innerWidth,
-    height: innerHeight,
-    scrollWidth: Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth ?? 0),
-    positions: nav?.children.length,
-    active: [...active].map(item => item.textContent.trim()),
-    disabled: nav?.querySelectorAll('button:disabled').length,
-    fonts: document.fonts.status,
-    loadedJakartaFaces: [...document.fonts].filter(face =>
-      face.family.replace(/['"]/g, '') === 'Plus Jakarta Sans' && face.status === 'loaded').length,
-    storageAccesses: window.__nexoStorageAccesses,
-  };
-})()`;
-
   async function capture(send, screenshot, result) {
     const {data} = await send('Page.captureScreenshot', {format: 'png'});
     await writeFile(join(evidence, screenshot), Buffer.from(data, 'base64'));
@@ -212,20 +243,8 @@ async function main() {
       await send('Page.addScriptToEvaluateOnNewDocument', {source: storageProbe});
       const navigation = await send('Page.navigate', {url: origin + '/'});
       assert.equal(navigation.errorText, undefined, 'Falha de navegação');
-      const deadline = Date.now() + 20_000;
-      let actual;
-      do {
-        const response = await send('Runtime.evaluate', {expression: snapshot, returnByValue: true});
-        assert.equal(response.exceptionDetails, undefined, 'Falha ao inspecionar o DOM');
-        actual = response.result.value;
-        result.actual = actual;
-        if (actual.ready && actual.heading && actual.fonts === 'loaded') break;
-        await delay(200);
-      } while (Date.now() < deadline);
+      const actual = await waitForSnapshot(send, origin, result);
 
-      assert.equal(actual.ready, true);
-      assert.equal(actual.fonts, 'loaded');
-      assert.equal(actual.origin, origin);
       assert.equal(actual.heading, 'Fundação do Nexo V2');
       assert.equal(actual.development, 'Ambiente de desenvolvimento');
       assert.equal(actual.width, width);
