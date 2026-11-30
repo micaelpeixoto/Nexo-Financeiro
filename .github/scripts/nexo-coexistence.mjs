@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
 import {createServer} from 'node:net';
 import {open, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, stat, writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
@@ -139,37 +139,97 @@ async function stopGroup(state, planned) {
   }
 }
 
-// Vite --force regenerates the generated cache. Also require a successfully
-// loaded optimized resource matching both its metadata and the serving origin.
-async function cacheEvidence(path, startedAt, resources, origin) {
+// Vite 8.3.7 resolves persisted file entries relative to deps, and writes
+// a global browserHash. Accept an explicit per-entry hash when present.
+export async function cacheEvidence(path, startedAt, resources, origin, root, details) {
   const effectivePath = await realpath(path);
   const directory = await stat(effectivePath);
   assert.ok(directory.isDirectory(), 'Cache Vite não é um diretório');
-  const metadataPath = join(effectivePath, 'deps', '_metadata.json');
+  const deps = join(effectivePath, 'deps');
+  const metadataPath = join(deps, '_metadata.json');
   const metadata = await stat(metadataPath);
+  Object.assign(details, {origin, expectedPath: resolve(path), effectivePath,
+    device: directory.dev, inode: directory.ino, metadataMtimeMs: metadata.mtimeMs, startedAt,
+    candidates: []});
   assert.ok(metadata.mtimeMs >= startedAt, `Metadados preexistentes: ${path}`);
   const {optimized, browserHash} = JSON.parse(await readFile(metadataPath, 'utf8'));
-  assert.ok(browserHash, `Cache sem hash do otimizador: ${path}`);
-  const resourcesByFile = new Map(Object.values(optimized).map(entry => [entry.file, entry.browserHash ?? browserHash]));
-  const roots = ['/' + path + '/deps/', '/@fs' + effectivePath + '/deps/'];
-  if (path === 'v2/.vite-cache') roots.push('/.vite-cache/deps/');
-  const resource = resources.map(name => new URL(name)).find(url => {
+  details.browserHash = browserHash;
+  assert.ok(browserHash && optimized && typeof optimized === 'object', `Metadados inválidos: ${path}`);
+  const files = new Map();
+  for (const entry of Object.values(optimized)) {
+    assert.equal(typeof entry.file, 'string', 'Caminho de dependência inválido');
+    const file = resolve(deps, entry.file);
+    const within = relative(deps, file);
+    assert.ok(within && within !== '..' && !within.startsWith('..' + sep) && !isAbsolute(within),
+      'Dependência fora do diretório do cache');
+    files.set(file, entry.browserHash ?? browserHash);
+  }
+  details.optimizedCount = files.size;
+  details.optimizedSample = [...files].slice(0, 8).map(([file, hash]) => ({file, hash}));
+
+  for (const {url: name, status, loaded} of resources) {
+    const url = new URL(name);
     const pathname = decodeURIComponent(url.pathname);
-    const prefix = roots.find(root => pathname.startsWith(root));
-    const hash = prefix && resourcesByFile.get(pathname.slice(prefix.length));
-    return url.origin === origin && hash && url.searchParams.get('v') === hash;
-  });
-  assert.ok(resource, `Nenhuma dependência otimizada observada em ${origin} para ${path}`);
-  const file = decodeURIComponent(resource.pathname.split('/').at(-1));
-  assert.ok((await stat(join(effectivePath, 'deps', file))).isFile());
-  return {path: effectivePath, device: directory.dev, inode: directory.ino,
-    metadataMtimeMs: metadata.mtimeMs, resource: resource.href};
+    // Vite uses root-relative URLs or /@fs/ for files outside the Vite root.
+    const file = pathname.startsWith('/@fs/')
+      ? resolve('/', pathname.slice('/@fs/'.length))
+      : resolve(root, '.' + pathname);
+    const expectedHash = files.get(file);
+    const hash = url.searchParams.get('v');
+    const reason = url.origin !== origin ? 'origem divergente' : !expectedHash ? 'arquivo fora dos metadados'
+      : status !== 200 || !loaded ? 'carregamento incompleto ou HTTP diferente de 200'
+        : hash !== expectedHash ? 'hash divergente' : null;
+    const candidate = {origin: url.origin, path: pathname, file, status, loaded, hash, expectedHash, reason};
+    if (details.candidates.length < 20) details.candidates.push(candidate);
+    if (reason) continue;
+    const realFile = await realpath(file);
+    const within = relative(deps, realFile);
+    assert.ok(within && within !== '..' && !within.startsWith('..' + sep) && !isAbsolute(within),
+      'Arquivo real fora do cache');
+    assert.ok((await stat(realFile)).isFile());
+    return {device: directory.dev, inode: directory.ino, resource: candidate};
+  }
+  throw new Error(`Nenhuma dependência otimizada observada em ${origin} para ${path}`);
+}
+
+// Attach rejection handlers immediately and drain both operations before cleanup.
+export async function verifyCaches(operations, secondaryErrors) {
+  let primary;
+  const results = await Promise.allSettled(operations.map(async operation => {
+    try { return await operation(); } catch (error) {
+      if (!primary) primary = error;
+      else secondaryErrors.push({stage: 'caches', message: message(error)});
+      throw error;
+    }
+  }));
+  if (primary) throw primary;
+  return results.map(result => result.value);
+}
+
+export function observeResource(requests, method, event, origin) {
+  if (method === 'Network.requestWillBeSent') {
+    const url = new URL(event.request.url);
+    requests.delete(event.requestId);
+    if (url.origin !== origin || !url.pathname.includes('/deps/') || requests.size >= 256) return;
+    // Keep only the path and Vite version parameter, without headers or other query values.
+    const hash = url.searchParams.get('v');
+    url.search = '';
+    if (hash !== null) url.searchParams.set('v', hash);
+    requests.set(event.requestId, {url: url.href, loaderId: event.loaderId, frameId: event.frameId, loaded: false});
+  } else {
+    const record = requests.get(event.requestId);
+    if (!record) return;
+    if (method === 'Network.responseReceived') record.status = event.response.status;
+    if (method === 'Network.loadingFinished') record.loaded = true;
+    if (method === 'Network.loadingFailed') record.loaded = false;
+  }
 }
 
 function connect(chrome, shutdown) {
   const [input, output] = chrome.child.stdio.slice(3);
   const pending = new Map();
   const errors = new Map();
+  const network = new Map();
   let buffer = '', id = 0, failure;
 
   function fail(error) {
@@ -196,6 +256,9 @@ function connect(chrome, shutdown) {
       try { event = JSON.parse(raw); } catch (error) { fail(error); return; }
       if (event.id !== undefined) {
         pending.get(event.id)?.(event.error && new ProtocolError(event.error.message), event.result);
+      } else if (event.method.startsWith('Network.')) {
+        const page = network.get(event.sessionId);
+        if (page) observeResource(page.requests, event.method, event.params, page.origin);
       } else if (event.method === 'Runtime.exceptionThrown') {
         errors.get(event.sessionId)?.push(event.params.exceptionDetails.text);
       } else if (event.method === 'Runtime.consoleAPICalled' && event.params.type === 'error') {
@@ -231,7 +294,7 @@ function connect(chrome, shutdown) {
       input.write(JSON.stringify({id: request, method, params, sessionId}) + '\0');
     });
   }
-  return {send, errors};
+  return {send, errors, network};
 }
 
 // The app executes in the default world; test writes execute in a CDP isolated world.
@@ -274,6 +337,33 @@ async function data({key, value}) {
   }
 }
 
+export async function withReport(report, reportPath, currentStage, exercise, cleanup) {
+  let primary;
+  try {
+    await exercise();
+    report.status = 'aprovado';
+  } catch (error) {
+    primary = error;
+    const stage = currentStage();
+    report.failure = {stage, message: message(error), cause: error?.cause && message(error.cause)};
+    report.stages[stage] = {...report.stages[stage], status: 'reprovado'};
+  } finally {
+    try {
+      await cleanup();
+    } catch (error) {
+      report.cleanupErrors.push(message(error));
+    }
+    if (report.cleanupErrors.length) report.status = 'reprovado';
+    report.stages.limpeza = {...report.stages.limpeza, status: report.cleanupErrors.length ? 'reprovado'
+      : (report.stages.limpeza.processesTracked || report.stages.limpeza.profileCreated) ? 'aprovado' : 'não alcançado'};
+    console.log(JSON.stringify(report, null, 2));
+    try { await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n'); }
+    catch (error) { if (!primary) throw error; console.error('Falha ao gravar relatório:', message(error)); }
+  }
+  if (primary) throw primary;
+  assert.deepEqual(report.cleanupErrors, [], 'Falhas na limpeza');
+}
+
 async function run(browser, evidence, temp) {
   const shutdown = new AbortController();
   const interrupted = name => shutdown.abort(new Error(`Interrompido por ${name}`));
@@ -282,12 +372,19 @@ async function run(browser, evidence, temp) {
   process.on('SIGINT', onInt);
   process.on('SIGTERM', onTerm);
   const processes = new Set();
-  const report = {origins: hosts, checks: {}, cleanupErrors: [], status: 'reprovado'};
+  const report = {origins: hosts, checks: {}, cleanupErrors: [], secondaryErrors: [], status: 'reprovado',
+    stages: Object.fromEntries(['servidores', 'chrome', 'montagem', 'coexistência', 'caches',
+      'armazenamento', 'independência operacional', 'limpeza'].map(name => [name, {status: 'não alcançado'}])),
+    cleanupLimitation: 'SIGKILL externo não é interceptável'};
   const servers = {};
   const started = [];
   let profile;
-  let stage = 'infraestrutura';
-  let primary;
+  let stage = 'servidores';
+  const reportPath = join(evidence, 'coexistencia.json');
+  async function checkpoint(name, status, details = {}) {
+    report.stages[name] = {status, ...details};
+    await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
+  }
 
   function checkAbort() { shutdown.signal.throwIfAborted(); }
   function track(state, label) {
@@ -321,8 +418,8 @@ async function run(browser, evidence, temp) {
     servers[role] = state;
   }
 
-  try {
-    await mkdir(evidence, {recursive: true});
+  await mkdir(evidence, {recursive: true});
+  await withReport(report, reportPath, () => stage, async () => {
     report.tools = {
       node: process.version,
       browser: execFileSync(browser, ['--version'], {encoding: 'utf8', timeout: 5_000}).trim(),
@@ -331,7 +428,10 @@ async function run(browser, evidence, temp) {
     await requireFreePort(3000);
     await requireFreePort(3001);
     await launch('legacy');
+    await checkpoint(stage, 'parcialmente validado', {legacy: {pid: servers.legacy.child.pid}});
     await launch('v2');
+    await checkpoint(stage, 'aprovado', {legacy: {pid: servers.legacy.child.pid}, v2: {pid: servers.v2.child.pid}});
+    stage = 'chrome';
 
     profile = await mkdtemp(join(temp, 'nexo-coexistence-'));
     const log = await open(join(evidence, 'chrome.log'), 'w');
@@ -345,14 +445,17 @@ async function run(browser, evidence, temp) {
     } finally {
       await log.close();
     }
-    const {send, errors} = connect(chrome, shutdown);
-    await send('Browser.getVersion');
+    const {send, errors, network} = connect(chrome, shutdown);
+    const {product, protocolVersion} = await send('Browser.getVersion');
+    await checkpoint(stage, 'aprovado', {product, protocolVersion, pid: chrome.child.pid, sharedDisposableProfile: true});
 
     async function page(role) {
       const {targetId} = await send('Target.createTarget', {url: 'about:blank'});
       const {sessionId} = await send('Target.attachToTarget', {targetId, flatten: true});
       const errorsHere = [];
       errors.set(sessionId, errorsHere);
+      const requests = new Map();
+      network.set(sessionId, {requests, origin: hosts[role]});
       const call = (method, params, deadline) => send(method, params, sessionId, deadline);
       await call('Inspector.enable');
       await call('Runtime.enable');
@@ -371,6 +474,7 @@ async function run(browser, evidence, temp) {
       }
       return {
         async navigate(reload = false) {
+          requests.clear();
           const deadline = performance.now() + 20_000;
           const marker = role === 'legacy'
             ? '#root button[data-testid="tutorial-next-btn"]' : '#root #foundation-title';
@@ -391,11 +495,11 @@ async function run(browser, evidence, temp) {
             const {frameTree: {frame}} = await call('Page.getFrameTree', {}, deadline);
             if (frame.url !== url || !isNewDocument(frame)) return false;
             const ready = await evaluate(`location.href === ${JSON.stringify(url)} && Boolean(document.querySelector(${JSON.stringify(marker)}))`, undefined, deadline);
-            return ready && frame.id;
+            return ready && frame;
           }, deadline - performance.now(), shutdown.signal, navigationTransition);
         },
-        async resources() {
-          return evaluate("performance.getEntriesByType('resource').filter(entry => entry.responseStatus === 200).map(entry => entry.name)");
+        resources(frame) {
+          return [...requests.values()].filter(entry => entry.loaderId === frame.loaderId && entry.frameId === frame.id);
         },
         async data(frameId, key, value) {
           const {executionContextId} = await call('Page.createIsolatedWorld', {frameId, worldName: 'nexo-coexistence'});
@@ -414,14 +518,11 @@ async function run(browser, evidence, temp) {
     const legacy = await page('legacy');
     const v2 = await page('v2');
     let legacyFrame = await legacy.navigate();
-    let v2Frame = await v2.navigate();
     await legacy.healthy();
+    await checkpoint(stage, 'parcialmente validado', {legacy: hosts.legacy});
+    let v2Frame = await v2.navigate();
     await v2.healthy();
-    const caches = await Promise.all([
-      cacheEvidence('node_modules/.vite', servers.legacy.startedAt, await legacy.resources(), hosts.legacy),
-      cacheEvidence('v2/.vite-cache', servers.v2.startedAt, await v2.resources(), hosts.v2),
-    ]);
-    assert.ok(caches[0].device !== caches[1].device || caches[0].inode !== caches[1].inode, 'Caches Vite compartilhados');
+    await checkpoint(stage, 'aprovado', {legacy: hosts.legacy, v2: hosts.v2});
     async function confirmBoth() {
       const roles = ['legacy', 'v2'];
       const probes = await Promise.all(roles.map(role => confirmServer(role, servers[role])));
@@ -434,24 +535,36 @@ async function run(browser, evidence, temp) {
       assert.ok(probes.every(Boolean), 'Os dois servidores devem responder simultaneamente');
       return Object.fromEntries(roles.map((role, index) => [role, probes[index]]));
     }
-    report.checks.coexistence = {mounted: ['legacy', 'v2'], caches, http: await confirmBoth()};
+    stage = 'coexistência';
+    await checkpoint(stage, 'aprovado', {http: await confirmBoth()});
+    stage = 'caches';
+    const diagnostics = {legacy: {}, v2: {}};
+    report.stages.caches = {status: 'não alcançado', diagnostics};
+    const caches = await verifyCaches([
+      () => cacheEvidence('node_modules/.vite', servers.legacy.startedAt, legacy.resources(legacyFrame),
+        hosts.legacy, process.cwd(), diagnostics.legacy),
+      () => cacheEvidence('v2/.vite-cache', servers.v2.startedAt, v2.resources(v2Frame),
+        hosts.v2, resolve('v2'), diagnostics.v2),
+    ], report.secondaryErrors);
+    assert.ok(caches[0].device !== caches[1].device || caches[0].inode !== caches[1].inode, 'Caches Vite compartilhados');
+    await checkpoint(stage, 'aprovado', {diagnostics, caches});
 
     stage = 'armazenamento';
     const key = 'nexo-coexistence-' + randomUUID();
     const expected = value => ({local: value, indexed: value});
-    assert.deepEqual(await legacy.data(legacyFrame, key, 'ficticio-legado'), expected('ficticio-legado'));
-    assert.deepEqual(await v2.data(v2Frame, key), expected(null), 'V2 recebeu marcador do legado');
-    assert.deepEqual(await v2.data(v2Frame, key, 'ficticio-v2'), expected('ficticio-v2'));
-    assert.deepEqual(await legacy.data(legacyFrame, key), expected('ficticio-legado'));
+    assert.deepEqual(await legacy.data(legacyFrame.id, key, 'ficticio-legado'), expected('ficticio-legado'));
+    assert.deepEqual(await v2.data(v2Frame.id, key), expected(null), 'V2 recebeu marcador do legado');
+    assert.deepEqual(await v2.data(v2Frame.id, key, 'ficticio-v2'), expected('ficticio-v2'));
+    assert.deepEqual(await legacy.data(legacyFrame.id, key), expected('ficticio-legado'));
     await legacy.healthy();
     await v2.healthy();
     legacyFrame = await legacy.navigate(true);
     v2Frame = await v2.navigate(true);
-    assert.deepEqual(await legacy.data(legacyFrame, key), expected('ficticio-legado'));
-    assert.deepEqual(await v2.data(v2Frame, key), expected('ficticio-v2'));
+    assert.deepEqual(await legacy.data(legacyFrame.id, key), expected('ficticio-legado'));
+    assert.deepEqual(await v2.data(v2Frame.id, key), expected('ficticio-v2'));
     await legacy.healthy();
     await v2.healthy();
-    report.checks.storage = {localStorage: 'isolado', indexedDB: 'isolado', afterReload: true, v2AppAccesses: []};
+    await checkpoint(stage, 'aprovado', {localStorage: 'isolado', indexedDB: 'isolado', afterReload: true, v2AppAccesses: []});
 
     stage = 'independência operacional';
     for (const [stopped, running, active] of [['legacy', 'v2', v2], ['v2', 'legacy', legacy]]) {
@@ -464,14 +577,11 @@ async function run(browser, evidence, temp) {
       const survivor = await confirmServer(running, servers[running]);
       assert.ok(survivor, `Servidor sobrevivente indisponível: ${running}`);
       report.checks[`${running}WithoutOtherServer`] = {before, stopped, survivor, offline: true, newDocument: true};
+      await checkpoint(stage, stopped === 'legacy' ? 'parcialmente validado' : 'aprovado', {directions: report.checks});
       if (stopped === 'legacy') await launch('legacy', false);
     }
     checkAbort();
-    report.status = 'aprovado';
-  } catch (error) {
-    primary = error;
-    report.failure = {stage, message: message(error), cause: error?.cause && message(error.cause)};
-  } finally {
+  }, async () => {
     shutdown.abort(new Error('Finalização'));
     for (const state of [...processes].reverse()) {
       try { await stop(state); } catch (error) { report.cleanupErrors.push(message(error)); }
@@ -487,14 +597,9 @@ async function run(browser, evidence, temp) {
     }
     process.off('SIGINT', onInt);
     process.off('SIGTERM', onTerm);
-    if (report.cleanupErrors.length) report.status = 'reprovado';
-    report.cleanup = report.cleanupErrors.length ? 'falhou' : 'concluída';
-    console.log(JSON.stringify(report, null, 2));
-    try { await writeFile(join(evidence, 'coexistencia.json'), JSON.stringify(report, null, 2) + '\n'); }
-    catch (error) { if (!primary) throw error; console.error('Falha ao gravar relatório:', message(error)); }
-  }
-  if (primary) throw primary;
-  assert.deepEqual(report.cleanupErrors, [], 'Falhas na limpeza');
+    report.stages.limpeza = {processesTracked: started.length, profileCreated: Boolean(profile),
+      profileRemoved: report.profileRemoved ?? false};
+  });
 }
 
 if (import.meta.main) {
