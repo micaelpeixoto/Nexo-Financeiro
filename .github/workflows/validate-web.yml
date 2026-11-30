@@ -86,8 +86,114 @@ jobs:
         run: ./node_modules/.bin/vite build --outDir "$RUNNER_TEMP/nexo-web"
 
       - name: Compilar V2 com Vite
+        id: build-v2
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outputs.present == 'true' }}
         run: ./node_modules/.bin/vite build --config vite.v2.config.ts --outDir "$RUNNER_TEMP/nexo-web-v2"
+
+      - name: Validar interface V2 em navegador
+        id: browser-v2
+        if: ${{ !cancelled() && steps.build-v2.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          evidence="$(mktemp -d "$RUNNER_TEMP/nexo-browser.XXXXXX")"
+          echo "evidence=$evidence" >> "$GITHUB_OUTPUT"
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          printf 'Executável: %s\n' "$browser" | tee "$evidence/navegador.log"
+          "$browser" --version | tee -a "$evidence/navegador.log"
+
+          ./node_modules/.bin/vite --config vite.v2.config.ts > "$evidence/vite.log" 2>&1 &
+          server_pid=$!
+          stop_server() {
+            local original_status=$?
+            trap - EXIT
+            trap '' INT TERM
+            kill -TERM "$server_pid" 2>/dev/null || true
+            for attempt in {1..20}; do
+              if ! kill -0 "$server_pid" 2>/dev/null; then
+                wait "$server_pid" 2>/dev/null || true
+                exit "$original_status"
+              fi
+              sleep 0.1
+            done
+            echo 'Vite não encerrou com SIGTERM. Enviando SIGKILL.' >&2
+            kill -KILL "$server_pid" 2>/dev/null || true
+            if [[ "$original_status" == 0 ]]; then exit 1; fi
+            exit "$original_status"
+          }
+          trap stop_server EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          ready=false
+          for attempt in {1..30}; do
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              break
+            fi
+            if curl --noproxy 127.0.0.1 --fail --silent --max-time 1 http://127.0.0.1:3001/ > /dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            cat "$evidence/vite.log" >&2
+            exit 1
+          fi
+          timeout --kill-after=12s 150s node .github/scripts/nexo-v2-browser.mjs \
+            "$browser" "$evidence" "$RUNNER_TEMP" 2>&1 | tee "$evidence/piloto.log"
+
+      - name: Conferir tamanho das evidências do piloto V2
+        id: browser-evidence
+        if: ${{ !cancelled() && steps.browser-v2.outputs.evidence != '' }}
+        env:
+          NEXO_EVIDENCE: ${{ steps.browser-v2.outputs.evidence }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import os
+          import stat
+          from pathlib import Path
+
+          evidence = Path(os.environ['NEXO_EVIDENCE'])
+          if evidence.is_symlink() or not evidence.is_dir():
+              raise SystemExit('Upload impedido: diretório de evidências inválido.')
+
+          def fail_walk(error):
+              raise error
+
+          count = 0
+          total = 0
+          try:
+              for root, directories, files in os.walk(evidence, onerror=fail_walk):
+                  for directory in directories:
+                      if (Path(root) / directory).is_symlink():
+                          raise ValueError('Diretório de evidências contém um link simbólico.')
+                  for file in files:
+                      info = (Path(root) / file).lstat()
+                      if not stat.S_ISREG(info.st_mode):
+                          raise ValueError('Evidência não é um arquivo regular.')
+                      count += 1
+                      total += info.st_size
+          except (OSError, ValueError) as error:
+              raise SystemExit(f'Upload impedido: falha na medição das evidências: {error}')
+
+          print(f'Evidências: {count} arquivo(s), {total} bytes ({total / 1_000_000:.3f} MB).')
+          if not count:
+              raise SystemExit('Upload impedido: nenhuma evidência disponível.')
+          if total > 10_000_000:
+              raise SystemExit('Upload impedido: evidências excedem o limite de 10.000.000 bytes.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write('within-limit=true\n')
+          PYTHON
+
+      - name: Guardar evidências do piloto V2
+        if: ${{ !cancelled() && steps.browser-evidence.outcome == 'success' && steps.browser-evidence.outputs.within-limit == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nexo-v2-navegador
+          path: ${{ steps.browser-v2.outputs.evidence }}
+          retention-days: 3
+          if-no-files-found: error
 
       - name: Conferir integridade do lockfile
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}

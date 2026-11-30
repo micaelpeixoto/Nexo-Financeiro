@@ -1,0 +1,315 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {existsSync} from 'node:fs';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+
+const plan = [320, 360, 390].flatMap(width => [false, true].map(blockFonts => ({
+  width, blockFonts, screenshot: `nexo-${width}-fonte-${blockFonts ? 'bloqueada' : 'permitida'}.png`,
+})));
+
+function errorDetails(error) {
+  return {message: error.message, code: error.code, cause: error.cause?.message ?? error.cause};
+}
+
+export async function runScenarios(check, infrastructureFailure) {
+  const results = [];
+  for (const scenario of plan) {
+    const fatal = infrastructureFailure();
+    if (fatal) {
+      results.push({...scenario, status: 'não executado', screenshot: null, error: errorDetails(fatal)});
+      continue;
+    }
+
+    const result = {...scenario, screenshot: null};
+    try {
+      await check(scenario, result);
+      result.status = 'aprovado';
+    } catch (error) {
+      result.status = (result.failedWithInfrastructure ?? Boolean(infrastructureFailure()))
+        ? 'falha de infraestrutura' : 'reprovado';
+      delete result.failedWithInfrastructure;
+      result.error = errorDetails(error);
+    }
+    results.push(result);
+  }
+  return results;
+}
+
+async function main() {
+  const [executable, evidence, runnerTemp] = process.argv.slice(2);
+  const origin = 'http://127.0.0.1:3001';
+  const profile = await mkdtemp(join(runnerTemp, 'nexo-chrome-'));
+  const chrome = spawn(executable, [
+    '--headless', '--remote-debugging-pipe', '--no-first-run',
+    '--no-default-browser-check', '--disable-background-networking',
+    `--user-data-dir=${profile}`, 'about:blank',
+  ], {stdio: ['ignore', 'inherit', 'inherit', 'pipe', 'pipe']});
+
+  const [sendPipe, receivePipe] = chrome.stdio.slice(3);
+  const responses = new Map();
+  const scenarios = new Map();
+  const secondaryErrors = [];
+  let fatalError;
+  let shuttingDown = false;
+  const closed = new Promise(resolve => chrome.once('close', () => resolve(true)));
+  let sequence = 0;
+  let buffer = '';
+
+  function failPending(error) {
+    for (const callback of responses.values()) callback(error);
+    responses.clear();
+  }
+  function failInfrastructure(error) {
+    if (shuttingDown) return;
+    fatalError ??= error;
+    failPending(fatalError);
+  }
+
+  chrome.on('error', failInfrastructure);
+  chrome.on('exit', (code, signal) => failInfrastructure(new Error(`Chrome encerrou: ${code ?? signal}`)));
+  sendPipe.on('error', failInfrastructure);
+  receivePipe.on('error', failInfrastructure);
+  receivePipe.on('end', () => failInfrastructure(new Error('Pipe de leitura CDP encerrado')));
+  const onInterrupt = () => failInfrastructure(new Error('Piloto interrompido por SIGINT'));
+  const onTerminate = () => failInfrastructure(new Error('Piloto interrompido por SIGTERM'));
+  process.on('SIGINT', onInterrupt);
+  process.on('SIGTERM', onTerminate);
+
+  receivePipe.setEncoding('utf8').on('data', chunk => {
+    buffer += chunk;
+    let boundary = buffer.indexOf('\0');
+    while (boundary !== -1) {
+      let message;
+      try {
+        message = JSON.parse(buffer.slice(0, boundary));
+      } catch (error) {
+        failInfrastructure(new Error('Resposta CDP inválida', {cause: error}));
+        return;
+      }
+      buffer = buffer.slice(boundary + 1);
+      boundary = buffer.indexOf('\0');
+
+      if (message.id !== undefined) {
+        responses.get(message.id)?.(message.error, message.result);
+        continue;
+      }
+
+      const scenario = scenarios.get(message.sessionId);
+      if (!scenario) continue;
+      const event = message.params;
+      if (message.method === 'Runtime.exceptionThrown') {
+        scenario.errors.push(event.exceptionDetails.exception?.description ?? event.exceptionDetails.text);
+      }
+      if (message.method === 'Runtime.consoleAPICalled' && event.type === 'error') {
+        scenario.errors.push(event.args.map(arg => arg.description ?? arg.value ?? arg.type).join(' '));
+      }
+      if (message.method === 'Network.requestWillBeSent') {
+        scenario.requests.set(event.requestId, event.request.url);
+      }
+      if (message.method === 'Network.loadingFailed') {
+        const url = scenario.requests.get(event.requestId) ?? '';
+        const error = {url, reason: event.errorText, blockedReason: event.blockedReason};
+        if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(url)) {
+          scenario.fontFailures.push(error);
+        } else if (url.startsWith(origin + '/') && !event.canceled) {
+          scenario.errors.push(`${url}: ${event.errorText}`);
+        }
+      }
+      if (message.method === 'Network.responseReceived' && event.response.status >= 400
+          && ['Document', 'Script', 'Stylesheet'].includes(event.type)
+          && event.response.url.startsWith(origin + '/')) {
+        scenario.errors.push(`${event.response.url}: HTTP ${event.response.status}`);
+      }
+    }
+  });
+
+  function cdp(method, params = {}, sessionId) {
+    if (fatalError) return Promise.reject(fatalError);
+    const id = ++sequence;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => failInfrastructure(new Error(`Timeout em ${method}`)), 8_000);
+      function complete(error, result) {
+        clearTimeout(timer);
+        responses.delete(id);
+        if (error) reject(error instanceof Error ? error : new Error(`${method}: ${error.message}`));
+        else resolve(result);
+      }
+      responses.set(id, complete);
+      sendPipe.write(JSON.stringify({id, method, params, sessionId}) + '\0', error => {
+        if (error) failInfrastructure(error);
+      });
+    });
+  }
+
+  const storageProbe = `(() => {
+  const accesses = [];
+  Object.defineProperty(window, '__nexoStorageAccesses', {value: accesses});
+  for (const name of ['localStorage', 'sessionStorage', 'indexedDB', 'caches']) {
+    let owner = window;
+    while (owner && !Object.hasOwn(owner, name)) owner = Object.getPrototypeOf(owner);
+    const descriptor = owner && Object.getOwnPropertyDescriptor(owner, name);
+    if (!descriptor?.get || (owner === window && !descriptor.configurable)) throw new Error('API sem instrumentação: ' + name);
+    Object.defineProperty(window, name, {
+      ...descriptor,
+      get() {
+        accesses.push(name);
+        return descriptor.get.call(this);
+      },
+    });
+  }
+})()`;
+
+  const snapshot = `(() => {
+  const nav = document.querySelector('nav[aria-label="Navegação principal"]');
+  const active = nav?.querySelectorAll('[aria-current="page"]') ?? [];
+  return {
+    origin: location.origin,
+    ready: document.readyState === 'complete',
+    heading: document.querySelector('#root h1')?.textContent.trim(),
+    development: document.querySelector('.environment-label')?.textContent.trim(),
+    width: innerWidth,
+    height: innerHeight,
+    scrollWidth: Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth ?? 0),
+    positions: nav?.children.length,
+    active: [...active].map(item => item.textContent.trim()),
+    disabled: nav?.querySelectorAll('button:disabled').length,
+    fonts: document.fonts.status,
+    loadedJakartaFaces: [...document.fonts].filter(face =>
+      face.family.replace(/['"]/g, '') === 'Plus Jakarta Sans' && face.status === 'loaded').length,
+    storageAccesses: window.__nexoStorageAccesses,
+  };
+})()`;
+
+  async function capture(send, screenshot, result) {
+    const {data} = await send('Page.captureScreenshot', {format: 'png'});
+    await writeFile(join(evidence, screenshot), Buffer.from(data, 'base64'));
+    result.screenshot = screenshot;
+  }
+
+  async function check({width, blockFonts, screenshot}, result) {
+    let targetId;
+    let sessionId;
+    let primaryError;
+    const state = {errors: [], fontFailures: [], requests: new Map()};
+    result.errors = state.errors;
+    result.fontFailures = state.fontFailures;
+    const send = (method, params) => cdp(method, params, sessionId);
+
+    try {
+      ({targetId} = await cdp('Target.createTarget', {url: 'about:blank'}));
+      ({sessionId} = await cdp('Target.attachToTarget', {targetId, flatten: true}));
+      scenarios.set(sessionId, state);
+      await send('Runtime.enable');
+      await send('Page.enable');
+      await send('Network.enable');
+      await send('Network.setCacheDisabled', {cacheDisabled: true});
+      await send('Emulation.setDeviceMetricsOverride', {width, height: 850, deviceScaleFactor: 1, mobile: true});
+      if (blockFonts) {
+        await send('Network.setBlockedURLs', {urls: ['*://fonts.googleapis.com/*', '*://fonts.gstatic.com/*']});
+      }
+      await send('Page.addScriptToEvaluateOnNewDocument', {source: storageProbe});
+      const navigation = await send('Page.navigate', {url: origin + '/'});
+      assert.equal(navigation.errorText, undefined, 'Falha de navegação');
+      const deadline = Date.now() + 20_000;
+      let actual;
+      do {
+        const response = await send('Runtime.evaluate', {expression: snapshot, returnByValue: true});
+        assert.equal(response.exceptionDetails, undefined, 'Falha ao inspecionar o DOM');
+        actual = response.result.value;
+        result.actual = actual;
+        if (actual.ready && actual.heading && actual.fonts === 'loaded') break;
+        await delay(200);
+      } while (Date.now() < deadline);
+
+      assert.equal(actual.ready, true);
+      assert.equal(actual.fonts, 'loaded');
+      assert.equal(actual.origin, origin);
+      assert.equal(actual.heading, 'Fundação do Nexo V2');
+      assert.equal(actual.development, 'Ambiente de desenvolvimento');
+      assert.equal(actual.width, width);
+      assert.equal(actual.height, 850);
+      assert.ok(actual.scrollWidth <= width, 'Overflow horizontal');
+      assert.equal(actual.positions, 6);
+      assert.deepEqual(actual.active, ['Início']);
+      assert.equal(actual.disabled, 5);
+      assert.deepEqual(actual.storageAccesses, [], 'Acesso a API de armazenamento');
+      if (blockFonts) {
+        assert.ok(state.fontFailures.some(failure => failure.blockedReason === 'inspector'),
+          'Bloqueio da fonte externa não observado');
+      }
+      assert.deepEqual(state.errors, [], 'Erros em JavaScript ou carregamento de recursos locais');
+
+      await capture(send, screenshot, result);
+      assert.deepEqual(state.errors, [], 'Erro observado durante a captura');
+    } catch (error) {
+      primaryError = error;
+      result.failedWithInfrastructure = Boolean(fatalError);
+      if (sessionId && !fatalError && !result.screenshot) {
+        try {
+          await capture(send, screenshot, result);
+        } catch (captureError) {
+          secondaryErrors.push({operation: 'captura parcial', width, blockFonts, ...errorDetails(captureError)});
+        }
+      }
+      throw primaryError;
+    } finally {
+      scenarios.delete(sessionId);
+      if (targetId && !fatalError) {
+        try {
+          const closed = await cdp('Target.closeTarget', {targetId});
+          assert.equal(closed.success, true, 'A aba segmentada não foi encerrada');
+        } catch (error) {
+          secondaryErrors.push({operation: 'fechar aba', width, blockFonts, ...errorDetails(error)});
+          if (!primaryError) throw error;
+        }
+      }
+    }
+  }
+
+  async function cleanup() {
+    shuttingDown = true;
+    failPending(new Error('Finalização do piloto'));
+    try {
+      chrome.kill('SIGTERM');
+      if (!await Promise.race([closed, delay(2_000, false)])) {
+        chrome.kill('SIGKILL');
+        if (!await Promise.race([closed, delay(2_000, false)])) {
+          throw new Error('Chrome não confirmou o encerramento após SIGKILL');
+        }
+      }
+    } catch (error) {
+      secondaryErrors.push({operation: 'encerrar Chrome', ...errorDetails(error)});
+    } finally {
+      sendPipe.destroy();
+      receivePipe.destroy();
+      try {
+        await rm(profile, {recursive: true, force: true});
+      } catch (error) {
+        secondaryErrors.push({operation: 'limpar perfil', ...errorDetails(error)});
+      }
+    }
+  }
+
+  let results;
+  try {
+    results = await runScenarios(check, () => fatalError);
+  } finally {
+    await cleanup();
+    process.off('SIGINT', onInterrupt);
+    process.off('SIGTERM', onTerminate);
+    const summary = {
+      origin, executable, v2CacheObserved: existsSync('v2/.vite-cache'),
+      infrastructureFailure: fatalError ? errorDetails(fatalError) : null, secondaryErrors, results,
+    };
+    const report = JSON.stringify(summary, null, 2) + '\n';
+    console.log(report);
+    await writeFile(join(evidence, 'relatorio.json'), report);
+  }
+  if (fatalError || secondaryErrors.length || results.some(result => result.status !== 'aprovado')) {
+    process.exitCode = 1;
+  }
+}
+
+if (import.meta.main) await main();
