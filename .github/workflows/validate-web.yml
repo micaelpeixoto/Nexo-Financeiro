@@ -2,7 +2,7 @@ name: Validação web
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, modernizacao/nexo-v2]
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -23,6 +23,35 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Identificar estado da fundação V2
+        id: v2
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          base_entries="$(git ls-tree --name-only "${BASE_SHA}^{tree}" -- v2 vite.v2.config.ts)"
+          if [[ ! -e v2 && ! -L v2 && ! -e vite.v2.config.ts && ! -L vite.v2.config.ts && -z "$base_entries" ]]; then
+            echo "V2 ausente na base e na árvore do PR. Build V2 não se aplica."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          required=(
+            vite.v2.config.ts
+            v2/index.html
+            v2/src/app/main.tsx
+            v2/src/app/Foundation.tsx
+            v2/src/app/styles.css
+          )
+          for file in "${required[@]}"; do
+            if [[ ! -f "$file" || -L "$file" ]]; then
+              printf 'Fundação V2 incompleta ou removida: %s\n' "$file" >&2
+              exit 1
+            fi
+          done
+          echo "present=true" >> "$GITHUB_OUTPUT"
 
       - name: Configurar Node.js
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
@@ -55,6 +84,10 @@ jobs:
       - name: Compilar web com Vite
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ./node_modules/.bin/vite build --outDir "$RUNNER_TEMP/nexo-web"
+
+      - name: Compilar V2 com Vite
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outputs.present == 'true' }}
+        run: ./node_modules/.bin/vite build --config vite.v2.config.ts --outDir "$RUNNER_TEMP/nexo-web-v2"
 
       - name: Conferir integridade do lockfile
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
