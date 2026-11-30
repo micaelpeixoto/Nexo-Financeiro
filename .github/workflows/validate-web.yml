@@ -53,6 +53,48 @@ jobs:
           done
           echo "present=true" >> "$GITHUB_OUTPUT"
 
+      - name: Identificar estado dos contratos da 02.1-B
+        id: contracts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          paths=(
+            v2/src/modules/financeiro/domain/sample.ts
+            v2/src/modules/financeiro/application/read-sample.ts
+            v2/src/modules/financeiro/application/read-sample.test.ts
+          )
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "${BASE_SHA}^{commit}"
+          base_entries="$(git ls-tree "${BASE_SHA}^{tree}" -- "${paths[@]}")"
+          tested_entries="$(git ls-tree HEAD -- "${paths[@]}")"
+          if [[ -z "$base_entries" && -z "$tested_entries" ]]; then
+            for path in "${paths[@]}"; do
+              if [[ -e "$path" || -L "$path" ]]; then
+                echo "Arquivo obrigatório presente fora da árvore testada: $path" >&2
+                exit 1
+              fi
+            done
+            echo 'Contratos ausentes nas duas árvores. Suíte estrutural não aplicável.'
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for path in "${paths[@]}"; do
+            if [[ -n "$base_entries" ]]; then
+              base_entry="$(git ls-tree "${BASE_SHA}^{tree}" -- "$path")"
+              if [[ ! "$base_entry" =~ ^100(644|755)\ blob\  ]]; then
+                echo "Contrato obrigatório ausente ou inválido na base: $path" >&2
+                exit 1
+              fi
+            fi
+            entry="$(git ls-tree HEAD -- "$path")"
+            if [[ ! "$entry" =~ ^100(644|755)\ blob\  || ! -f "$path" || -L "$path" ]]; then
+              echo "Contrato obrigatório ausente ou inválido: $path" >&2
+              exit 1
+            fi
+          done
+          echo 'present=true' >> "$GITHUB_OUTPUT"
+
       - name: Configurar Node.js
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
         with:
@@ -81,6 +123,44 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ./node_modules/.bin/tsx --test src/utils/calculations.test.ts
 
+      - name: Executar os testes estruturais da 02.1-B
+        if: ${{ !cancelled() && steps.contracts.outputs.present == 'true' && steps.install.outcome == 'success' }}
+        run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/read-sample.test.ts
+
+      - name: Conferir arquivos obrigatórios no escopo do TypeScript
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outcome == 'success' && steps.contracts.outcome == 'success' }}
+        env:
+          FOUNDATION_PRESENT: ${{ steps.v2.outputs.present }}
+          CONTRACTS_PRESENT: ${{ steps.contracts.outputs.present }}
+        run: |
+          set -euo pipefail
+          listing="$(mktemp "$RUNNER_TEMP/nexo-ts-files.XXXXXX")"
+          trap 'rm -f "$listing"' EXIT
+          ./node_modules/.bin/tsc --listFilesOnly > "$listing"
+          python3 - "$listing" <<'PYTHON'
+          import os
+          import sys
+          from pathlib import Path
+
+          required = []
+          if os.environ['FOUNDATION_PRESENT'] == 'true':
+              required += ['vite.v2.config.ts', 'v2/src/app/main.tsx', 'v2/src/app/Foundation.tsx']
+          if os.environ['CONTRACTS_PRESENT'] == 'true':
+              required += [
+                  'v2/src/modules/financeiro/domain/sample.ts',
+                  'v2/src/modules/financeiro/application/read-sample.ts',
+                  'v2/src/modules/financeiro/application/read-sample.test.ts',
+              ]
+          listed = {os.path.abspath(line) for line in Path(sys.argv[1]).read_text().splitlines() if line}
+          missing = [path for path in required if os.path.abspath(path) not in listed]
+          if missing:
+              raise SystemExit('Arquivos fora do escopo do TypeScript: ' + ', '.join(missing))
+          if required:
+              print('Arquivos obrigatórios confirmados:', *required, sep='\n')
+          else:
+              print('Nenhum arquivo V2 obrigatório nesta árvore.')
+          PYTHON
+
       - name: Compilar web com Vite
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ./node_modules/.bin/vite build --outDir "$RUNNER_TEMP/nexo-web"
@@ -90,14 +170,24 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outputs.present == 'true' }}
         run: ./node_modules/.bin/vite build --config vite.v2.config.ts --outDir "$RUNNER_TEMP/nexo-web-v2"
 
+      - name: Preparar diretório único de evidências
+        id: evidence
+        if: ${{ !cancelled() && steps.build-v2.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d "$RUNNER_TEMP/nexo-evidence.XXXXXX")"
+          mkdir "$root/visual" "$root/coexistencia"
+          echo "root=$root" >> "$GITHUB_OUTPUT"
+
       - name: Validar interface V2 em navegador
         id: browser-v2
-        if: ${{ !cancelled() && steps.build-v2.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
+        env:
+          NEXO_EVIDENCE: ${{ steps.evidence.outputs.root }}
         timeout-minutes: 4
         run: |
           set -euo pipefail
-          evidence="$(mktemp -d "$RUNNER_TEMP/nexo-browser.XXXXXX")"
-          echo "evidence=$evidence" >> "$GITHUB_OUTPUT"
+          evidence="$NEXO_EVIDENCE/visual"
           browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           printf 'Executável: %s\n' "$browser" | tee "$evidence/navegador.log"
           "$browser" --version | tee -a "$evidence/navegador.log"
@@ -142,11 +232,22 @@ jobs:
           timeout --kill-after=12s 150s node .github/scripts/nexo-v2-browser.mjs \
             "$browser" "$evidence" "$RUNNER_TEMP" 2>&1 | tee "$evidence/piloto.log"
 
-      - name: Conferir tamanho das evidências do piloto V2
-        id: browser-evidence
-        if: ${{ !cancelled() && steps.browser-v2.outputs.evidence != '' }}
+      - name: Validar coexistência do legado e da V2
+        if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
+        timeout-minutes: 4
         env:
-          NEXO_EVIDENCE: ${{ steps.browser-v2.outputs.evidence }}
+          NEXO_EVIDENCE: ${{ steps.evidence.outputs.root }}
+        run: |
+          set -euo pipefail
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          timeout --kill-after=20s 190s node .github/scripts/nexo-coexistence.mjs \
+            "$browser" "$NEXO_EVIDENCE/coexistencia" "$RUNNER_TEMP" 2>&1 | tee "$NEXO_EVIDENCE/coexistencia/execucao.log"
+
+      - name: Conferir tamanho conjunto das evidências
+        id: browser-evidence
+        if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
+        env:
+          NEXO_EVIDENCE: ${{ steps.evidence.outputs.root }}
         run: |
           set -euo pipefail
           python3 - <<'PYTHON'
@@ -191,7 +292,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: nexo-v2-navegador
-          path: ${{ steps.browser-v2.outputs.evidence }}
+          path: ${{ steps.evidence.outputs.root }}
           retention-days: 3
           if-no-files-found: error
 
