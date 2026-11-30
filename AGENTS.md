@@ -23,3 +23,10 @@
 - ChatGPT atua como arquiteto, mentor e revisor independente. Usa sua integração com o GitHub para consultas e verificações. Qualquer exceção de escrita exige autorização expressa do proprietário.
 - Fluxo oficial: planejamento pelo ChatGPT → aprovação do proprietário → implementação e testes pelo Codex → publicação do PR pelo Codex → revisão independente pelo ChatGPT → autorização do proprietário → merge pelo Codex → verificação final.
 - A autorização para implementar ou publicar não autoriza o merge. Solicite autorização expressa para o merge após a revisão independente.
+
+## Uso proporcional da IA e da infraestrutura
+
+- ChatGPT usa Médio como padrão, Instant em tarefas simples e Alto em tarefas críticas.
+- Codex usa Médio como padrão, Baixo em tarefas simples e Alto em tarefas críticas. Extra Alto é excepcional e exige justificativa.
+- Antes de atividades relevantes, Nikola recomenda o nível adequado. Escreva prompts objetivos e reaproveite apenas o contexto necessário. Créditos adicionais exigem autorização.
+- Mantenha testes, CI e evidências suficientes para proteger o projeto. Evite complexidade e consumo sem benefício demonstrável. Preserve a divisão de responsabilidades acima. [D44–D45](docs/ecossistema/DECISOES.md#consolidação-da-fundação-modular)
