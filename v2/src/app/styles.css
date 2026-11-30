@@ -94,6 +94,15 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+.shell-footer nav {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(max-content, 1fr)
+    repeat(2, minmax(0, 1fr));
+}
+
+.nav-item:nth-child(4) > span {
+  white-space: nowrap;
+}
+
 .nav-item {
   position: relative;
   display: flex;
