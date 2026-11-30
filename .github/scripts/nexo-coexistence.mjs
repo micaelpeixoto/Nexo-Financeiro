@@ -103,6 +103,35 @@ async function confirmOffline(role) {
     error => error.cause?.code === 'ECONNREFUSED', `Origem ${role} não confirmou recusa de conexão`);
 }
 
+function activeProcess(stat, session) {
+  const [status, , , owner] = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  return Number(owner) === session && !['Z', 'X', 'x'].includes(status);
+}
+
+async function processStat(pid) {
+  return readFile(`/proc/${pid}/stat`, 'utf8').catch(error => {
+    if (error.code !== 'ENOENT' && error.code !== 'ESRCH') throw error;
+    return '';
+  });
+}
+
+async function sessionMembers(session) {
+  const pids = (await readdir('/proc')).filter(name => /^\d+$/.test(name)).map(Number);
+  const stats = await Promise.all(pids.map(pid => processStat(pid)));
+  return pids.filter((_, index) => activeProcess(stats[index], session));
+}
+
+async function signalSession(session, signal) {
+  const sent = [];
+  for (const pid of await sessionMembers(session)) {
+    // Each child starts a private session. Verify membership again before signalling.
+    if (!activeProcess(await processStat(pid), session)) continue;
+    try { process.kill(pid, signal); sent.push(pid); }
+    catch (error) { if (error.code !== 'ESRCH') throw error; }
+  }
+  return sent;
+}
+
 async function stop(state, planned = false) {
   if (planned) {
     requireRunning(state, state.label);
@@ -117,26 +146,50 @@ async function stop(state, planned = false) {
 }
 
 async function stopGroup(state, planned) {
-  const group = state.child.pid;
-  if (!group) return;
-  function signal(name) {
-    try { process.kill(-group, name); return true; }
-    catch (error) { if (error.code !== 'ESRCH') throw error; return false; }
-  }
-  const sent = signal('SIGTERM');
-
-  state.termination = sent ? 'SIGTERM' : 'já encerrado';
+  const session = state.child.pid;
+  if (!session) return;
+  const ended = async () => state.closeObserved && !(await sessionMembers(session)).length;
+  const sent = await signalSession(session, 'SIGTERM');
+  state.termination = sent.length ? 'SIGTERM' : 'já encerrado';
   try {
-    await eventually('encerramento SIGTERM', () => state.closeObserved && !signal(0), 2_000);
-  } catch {
+    await eventually('encerramento SIGTERM', ended, 2_000);
+  } catch (error) {
     state.termination = 'SIGKILL';
-    signal('SIGKILL');
-    await eventually('encerramento SIGKILL', () => state.closeObserved && !signal(0), 2_000);
-    throw new Error(`Processo ${group} exigiu SIGKILL`);
+    await signalSession(session, 'SIGKILL');
+    await eventually('encerramento SIGKILL', ended, 2_000);
+    throw new Error(`Processo ${session} exigiu SIGKILL`, {cause: error});
   }
-  if (planned && (!sent || (state.exit.signal !== 'SIGTERM' && state.exit.code !== 0))) {
+  // Vite can handle SIGTERM and exit itself with the shell-equivalent status 143.
+  if (planned && (!sent.includes(session) || (state.exit.signal !== 'SIGTERM' && ![0, 143].includes(state.exit.code)))) {
     throw new Error(`Desligamento planejado sem confirmação de SIGTERM: ${JSON.stringify(state.exit)}`);
   }
+}
+
+export function closeChrome(state, requestClose, diagnostics, graceMs = 2_000) {
+  state.chromeCloseTask ??= closeChromeOnce(state, requestClose, diagnostics, graceMs);
+  return state.chromeCloseTask;
+}
+
+async function closeChromeOnce(state, requestClose, diagnostics, graceMs) {
+  const session = state.child.pid;
+  if (!session) return stop(state);
+  const ended = async () => state.closeObserved && !(await sessionMembers(session)).length;
+  if (state.closeObserved || state.exit) {
+    const error = new Error('Chrome encerrou antes do fechamento planejado');
+    diagnostics.push({stage: 'limpeza Chrome', message: error.message});
+    await stop(state);
+    throw error;
+  }
+  const deadline = performance.now() + graceMs;
+  try {
+    await requestClose(deadline);
+    await eventually('encerramento Browser.close', ended, deadline - performance.now());
+    state.termination = 'Browser.close';
+    return;
+  } catch (error) {
+    diagnostics.push({stage: 'Browser.close', message: message(error)});
+  }
+  await stop(state);
 }
 
 // Vite 8.3.7 resolves persisted file entries relative to deps, and writes
@@ -167,7 +220,7 @@ export async function cacheEvidence(path, startedAt, resources, origin, root, de
   details.optimizedCount = files.size;
   details.optimizedSample = [...files].slice(0, 8).map(([file, hash]) => ({file, hash}));
 
-  for (const {url: name, status, loaded} of resources) {
+  for (const {url: name, status, loaded, browserCache, serviceWorker, redirected, immutable} of resources) {
     const url = new URL(name);
     const pathname = decodeURIComponent(url.pathname);
     // Vite uses root-relative URLs or /@fs/ for files outside the Vite root.
@@ -178,8 +231,10 @@ export async function cacheEvidence(path, startedAt, resources, origin, root, de
     const hash = url.searchParams.get('v');
     const reason = url.origin !== origin ? 'origem divergente' : !expectedHash ? 'arquivo fora dos metadados'
       : status !== 200 || !loaded ? 'carregamento incompleto ou HTTP diferente de 200'
-        : hash !== expectedHash ? 'hash divergente' : null;
-    const candidate = {origin: url.origin, path: pathname, file, status, loaded, hash, expectedHash, reason};
+        : browserCache || serviceWorker ? 'resposta de cache do navegador ou service worker'
+          : redirected ? 'resposta redirecionada'
+            : !/^[a-f0-9]{8}$/i.test(hash ?? '') ? 'versão Vite ausente ou inválida' : null;
+    const candidate = {origin: url.origin, path: pathname, file, status, loaded, hash, expectedHash, browserCache, serviceWorker, redirected, immutable, reason};
     if (details.candidates.length < 20) details.candidates.push(candidate);
     if (reason) continue;
     const realFile = await realpath(file);
@@ -190,6 +245,10 @@ export async function cacheEvidence(path, startedAt, resources, origin, root, de
     return {device: directory.dev, inode: directory.ino, resource: candidate};
   }
   throw new Error(`Nenhuma dependência otimizada observada em ${origin} para ${path}`);
+}
+
+export function assertDistinctCaches(legacy, v2) {
+  assert.ok(legacy.device !== v2.device || legacy.inode !== v2.inode, 'Caches Vite compartilhados');
 }
 
 // Attach rejection handlers immediately and drain both operations before cleanup.
@@ -209,42 +268,61 @@ export async function verifyCaches(operations, secondaryErrors) {
 export function observeResource(requests, method, event, origin) {
   if (method === 'Network.requestWillBeSent') {
     const url = new URL(event.request.url);
+    const redirected = Boolean(event.redirectResponse || requests.get(event.requestId)?.redirected);
     requests.delete(event.requestId);
     if (url.origin !== origin || !url.pathname.includes('/deps/') || requests.size >= 256) return;
     // Keep only the path and Vite version parameter, without headers or other query values.
     const hash = url.searchParams.get('v');
     url.search = '';
     if (hash !== null) url.searchParams.set('v', hash);
-    requests.set(event.requestId, {url: url.href, loaderId: event.loaderId, frameId: event.frameId, loaded: false});
+    requests.set(event.requestId, {url: url.href, loaderId: event.loaderId, frameId: event.frameId, loaded: false, ...(redirected ? {redirected} : {})});
   } else {
     const record = requests.get(event.requestId);
     if (!record) return;
-    if (method === 'Network.responseReceived') record.status = event.response.status;
+    if (method === 'Network.requestServedFromCache') record.browserCache = true;
+    if (method === 'Network.responseReceived') {
+      const {response} = event;
+      record.status = response.status;
+      if (response.fromDiskCache || response.fromPrefetchCache) record.browserCache = true;
+      if (response.fromServiceWorker) record.serviceWorker = true;
+      if (response.url) {
+        const actual = new URL(response.url), requested = new URL(record.url);
+        if (actual.origin !== requested.origin || actual.pathname !== requested.pathname) record.redirected = true;
+      }
+      const cacheControl = Object.entries(response.headers ?? {})
+        .find(([name]) => name.toLowerCase() === 'cache-control')?.[1];
+      if (typeof cacheControl === 'string') record.immutable = /(?:^|,)\s*immutable(?:,|$)/i.test(cacheControl);
+    }
     if (method === 'Network.loadingFinished') record.loaded = true;
     if (method === 'Network.loadingFailed') record.loaded = false;
   }
 }
 
-function connect(chrome, shutdown) {
+export function connect(chrome, shutdown) {
   const [input, output] = chrome.child.stdio.slice(3);
   const pending = new Map();
   const errors = new Map();
   const network = new Map();
-  let buffer = '', id = 0, failure;
+  let buffer = '', id = 0, failure, disconnected, closing = false, closeRequest;
 
   function fail(error) {
     failure ??= error;
     shutdown.abort(failure);
     for (const complete of pending.values()) complete(failure);
   }
-  input.on('error', fail);
-  output.on('error', fail);
-  output.on('end', () => {
-    if (!shutdown.signal.aborted) fail(new Error('Pipe CDP encerrado'));
-  });
-  chrome.closed.then(() => {
-    if (!shutdown.signal.aborted) fail(chrome.error ?? new Error('Chrome encerrou inesperadamente'));
-  });
+  function disconnect(error) {
+    disconnected ??= error;
+    if (closing) {
+      // Browser.close may close the pipe before returning its response.
+      closeRequest?.(null, {disconnected: true});
+    } else {
+      fail(error);
+    }
+  }
+  input.on('error', disconnect);
+  output.on('error', disconnect);
+  output.on('end', () => disconnect(new Error('Pipe CDP encerrado')));
+  chrome.closed.then(() => disconnect(chrome.error ?? new Error('Chrome encerrou inesperadamente')));
 
   output.setEncoding('utf8').on('data', chunk => {
     buffer += chunk;
@@ -273,6 +351,7 @@ function connect(chrome, shutdown) {
   }, {once: true});
 
   function send(method, params = {}, sessionId, deadline = Infinity) {
+    if (closing) throw new Error('CDP em encerramento');
     shutdown.signal.throwIfAborted();
     const remaining = deadline - performance.now();
     if (remaining <= 0) return Promise.reject(new NavigationDeadline(`Prazo CDP esgotado: ${method}`));
@@ -294,7 +373,30 @@ function connect(chrome, shutdown) {
       input.write(JSON.stringify({id: request, method, params, sessionId}) + '\0');
     });
   }
-  return {send, errors, network};
+  function requestClose(deadline) {
+    closing = true;
+    if (disconnected || input.destroyed || output.destroyed || !input.writable) {
+      return Promise.reject(disconnected ?? new Error('Comunicação CDP indisponível'));
+    }
+    const request = ++id;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => complete(new Error('Prazo de Browser.close esgotado')),
+        Math.max(0, deadline - performance.now()));
+      function complete(error, result) {
+        clearTimeout(timer);
+        pending.delete(request);
+        closeRequest = undefined;
+        if (error) reject(error);
+        else resolve(result);
+      }
+      closeRequest = complete;
+      pending.set(request, complete);
+      input.write(JSON.stringify({id: request, method: 'Browser.close'}) + '\0', error => {
+        if (error) complete(error);
+      });
+    });
+  }
+  return {send, errors, network, requestClose};
 }
 
 // The app executes in the default world; test writes execute in a CDP isolated world.
@@ -378,7 +480,7 @@ async function run(browser, evidence, temp) {
     cleanupLimitation: 'SIGKILL externo não é interceptável'};
   const servers = {};
   const started = [];
-  let profile;
+  let profile, chrome, requestChromeClose;
   let stage = 'servidores';
   const reportPath = join(evidence, 'coexistencia.json');
   async function checkpoint(name, status, details = {}) {
@@ -435,7 +537,6 @@ async function run(browser, evidence, temp) {
 
     profile = await mkdtemp(join(temp, 'nexo-coexistence-'));
     const log = await open(join(evidence, 'chrome.log'), 'w');
-    let chrome;
     try {
       chrome = start(browser, ['--headless', '--remote-debugging-pipe', '--no-first-run',
         '--no-default-browser-check', '--disable-background-networking',
@@ -445,7 +546,8 @@ async function run(browser, evidence, temp) {
     } finally {
       await log.close();
     }
-    const {send, errors, network} = connect(chrome, shutdown);
+    const {send, errors, network, requestClose} = connect(chrome, shutdown);
+    requestChromeClose = requestClose;
     const {product, protocolVersion} = await send('Browser.getVersion');
     await checkpoint(stage, 'aprovado', {product, protocolVersion, pid: chrome.child.pid, sharedDisposableProfile: true});
 
@@ -462,6 +564,7 @@ async function run(browser, evidence, temp) {
       await call('Page.enable');
       await call('Network.enable');
       await call('Network.setCacheDisabled', {cacheDisabled: true});
+      await call('Network.setBypassServiceWorker', {bypass: true});
       if (role === 'v2') {
         await call('Page.addScriptToEvaluateOnNewDocument', {source: `(${instrument})()`});
       }
@@ -546,7 +649,7 @@ async function run(browser, evidence, temp) {
       () => cacheEvidence('v2/.vite-cache', servers.v2.startedAt, v2.resources(v2Frame),
         hosts.v2, resolve('v2'), diagnostics.v2),
     ], report.secondaryErrors);
-    assert.ok(caches[0].device !== caches[1].device || caches[0].inode !== caches[1].inode, 'Caches Vite compartilhados');
+    assertDistinctCaches(...caches);
     await checkpoint(stage, 'aprovado', {diagnostics, caches});
 
     stage = 'armazenamento';
@@ -584,12 +687,17 @@ async function run(browser, evidence, temp) {
   }, async () => {
     shutdown.abort(new Error('Finalização'));
     for (const state of [...processes].reverse()) {
-      try { await stop(state); } catch (error) { report.cleanupErrors.push(message(error)); }
+      try {
+        if (state === chrome && requestChromeClose) await closeChrome(state, requestChromeClose, report.secondaryErrors);
+        else await stop(state);
+      } catch (error) { report.cleanupErrors.push(message(error)); }
     }
     report.processes = started.map(({label, child, exit, termination, closeObserved}) =>
       ({label, pid: child.pid, exit, termination, closeObserved: Boolean(closeObserved)}));
     if (profile) {
       try {
+        assert.ok(!chrome?.child.pid || (chrome.closeObserved && !(await sessionMembers(chrome.child.pid)).length),
+          'Perfil preservado: processos Chrome ativos ou saída não confirmada');
         await rm(profile, {recursive: true, force: true, maxRetries: 2});
         report.profileRemoved = true;
       }
