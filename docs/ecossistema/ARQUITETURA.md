@@ -21,6 +21,17 @@ flowchart TD
   P -. avaliação posterior .-> S[Firestore Spark]
 ```
 
+## Fundação web implementada na 02.1
+
+| Área | Implementação na árvore integrada do PR #10 |
+|---|---|
+| Legado | Aplicativo original preservado. O desenvolvimento validado usa `127.0.0.1:3000` e o cache `node_modules/.vite`. |
+| Entrada V2 | `v2/index.html` e `v2/src/app/main.tsx` compõem a entrada independente. `vite.v2.config.ts` define `127.0.0.1:3001` com porta estrita e cache `v2/.vite-cache`. |
+| Fundação visual | `v2/src/app/Foundation.tsx` e `styles.css`. Layout responsivo validado em 320, 360 e 390 px com fontes externas permitidas e bloqueadas. |
+| Fronteiras | `v2/src/app/` compõe a entrada. Em `v2/src/modules/financeiro/`, `domain/sample.ts` contém `Sample` e a função pura de seleção. `application/read-sample.ts` recebe `UserContext` e `SampleReader` e coordena a consulta. `application/read-sample.test.ts` valida as fronteiras com um leitor de teste. |
+
+A validação real comprovou a separação entre as origens web, a coexistência e o isolamento de marcadores fictícios em localStorage e IndexedDB. A V2 ainda não tem persistência financeira própria, autenticação, autorização real por UID ou integração Firebase. `UserContext` é um parâmetro fictício de teste de contratos e não oferece proteção de acesso. [Resultados e limitações](REGISTRO_TECNICO.md#fundação-modular-da-021)
+
 ## Limites e organização
 
 - **Financeiro** controla carteira pessoal, recebimentos, gastos, orçamentos, reserva, metas, recorrências e relatórios pessoais. **Vendas** controla clientes, produtos, estoque, compras para revenda, venda, dívida, custo, lucro, caixa e reposição. Um módulo não acessa diretamente as tabelas do outro.
@@ -28,7 +39,7 @@ flowchart TD
 - **Comum**: identidade e interface, BRL e centavos, datas civis, identificadores, sessão, adaptadores de armazenamento, entrega de notificações e ferramentas de testes. **Por módulo**: regras, consultas, esquema, validações, critérios de alerta, relatórios e testes de domínio.
 - Regras de domínio não importam React, Firebase ou outro módulo. Um coordenador de integração chama operações explícitas. Adaptadores implementam contratos de persistência. Evitar ciclos e o compartilhamento do `DatabaseState` legado. Cada informação tem uma tela principal de consulta.
 
-Estrutura conceitual da fundação do Financeiro:
+Estrutura conceitual futura do Financeiro:
 
 ```text
 src/

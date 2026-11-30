@@ -68,6 +68,12 @@
 - **D42 — Administração inicial (U04).** Gerir autorizações pelo Firebase. Usuários comuns não podem modificar a lista de autorizações. Na interface normal, a condição de proprietário não concede acesso aos dados de outros usuários. O escopo exclui cadastro público, painel administrativo, compartilhamento financeiro, gestão de funcionários, negócios colaborativos, assinaturas e sistema complexo de permissões.
 - **D43 — Fases e custo (U05).** A fase 02 prepara fronteiras para o isolamento futuro. A fase 03 define, implementa e valida autenticação e autorização. Manter Firebase Spark como candidato em projeto separado da barbearia, com meta de R$ 0,00 adicional. Avaliar o consumo real das cotas compartilhadas antes de ampliar o acesso. Blaze e serviços pagos permanecem fora do escopo.
 
+## Consolidação da fundação modular
+
+- **D44 — Uso proporcional dos níveis de IA.** ChatGPT usa Médio por padrão, Instant em tarefas simples e Alto em tarefas críticas. Codex usa Médio por padrão, Baixo em tarefas simples, Alto em tarefas críticas e Extra Alto apenas excepcionalmente, com justificativa. Nikola recomenda o nível antes das atividades relevantes. Manter prompts objetivos, evitar repetição desnecessária de contexto e solicitar autorização antes de adquirir créditos. A divisão de D10 permanece vigente.
+- **D45 — Infraestrutura proporcional.** Manter testes, CI e evidências no rigor suficiente para proteger o projeto. Evitar complexidade ou consumo de recursos sem benefício demonstrável e manter a meta de custo adicional zero. Serviços pagos exigem autorização.
+- **D46 — Encerramento da fundação.** Concluir a 02.1-D após integração documental autorizada, revisão final pós-merge e validação de um bundle contendo as referências oficiais da `main` e da `modernizacao/nexo-v2`. Preservar os dois bundles anteriores. A 02.2 exige autorização própria. [Procedimento planejado](REGISTRO_TECNICO.md#backup-planejado-da-fundação)
+
 ## Questões para revisão
 
 - **P01 — Hub e Compras.** Manter em avaliação até existir uma necessidade demonstrada. A arquitetura de app único foi decidida em D18.

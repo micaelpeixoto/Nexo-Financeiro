@@ -2,9 +2,9 @@
 
 ## Estado e dependências
 
-A divisão em dez subetapas e a ordem abaixo estão aprovadas. A fase 01 está encerrada. A implementação da fase 02 ainda não começou e depende da conclusão desta atualização documental, da revisão independente e de autorização própria. Firebase, migração de dados reais, publicação web e APK estão fora deste plano de execução inicial.
+As fases 00 e 01 estão encerradas. A fase 02 está em andamento em `modernizacao/nexo-v2`, com 02.1-A, B e C concluídas. A 02.1-D está em consolidação documental. Sua saída exige integração autorizada, revisão pós-merge e backup verificado. A 02.2 está preparada e aguarda autorização própria de início. Firebase, migração de dados reais, publicação web e APK ficam fora desta fase inicial.
 
-**Organização aprovada:** manter a numeração e antecipar apenas a fundação da 02.7. A 02.1 estabelece a fundação paralela e define o contrato mínimo de armazenamento, testes e amostras fictícias. A 02.2 usa um adaptador em memória para provar regras. Antes de expor gravações nas subetapas 02.3 a 02.6, uma entrega 02.7-A valida persistência local, versionamento e recuperação mínima. A 02.7-B completa exportação e restauração após estabilizar o esquema usado nessas operações. Interface, usabilidade, acessibilidade e testes são validados progressivamente em cada entrega. A 02.8 e a 02.10 integram a experiência.
+**Organização aprovada:** manter a numeração e antecipar apenas a fundação da 02.7. A 02.1 estabelece a fundação paralela e usa contratos experimentais de leitura, testes e amostras fictícias. A 02.2 usa um adaptador em memória para provar regras. Antes de expor gravações nas subetapas 02.3 a 02.6, uma entrega 02.7-A valida persistência local, versionamento e recuperação mínima. A 02.7-B completa exportação e restauração após estabilizar o esquema usado nessas operações. Interface, usabilidade, acessibilidade e testes são validados progressivamente em cada entrega. A 02.8 e a 02.10 integram a experiência.
 
 Sequência de entrega aprovada: **02.1 → 02.2 → 02.7-A → 02.3 → 02.4 → 02.5 → 02.6 → 02.7-B → 02.8 → 02.9 → 02.10**.
 
@@ -17,22 +17,22 @@ Sequência de entrega aprovada: **02.1 → 02.2 → 02.7-A → 02.3 → 02.4 →
 
 ## 02.1 — Fundação modular paralela da reconstrução seletiva
 
-| Entrega | Escopo | Evidência de aceite |
-|---|---|---|
-| 02.1-A — Fundação isolada | Entrada web, estrutura mínima, identidade visual básica e ambiente independente do legado. | Entrada separada e verificação de que a nova aplicação não lê nem grava o armazenamento legado. |
-| 02.1-B — Fronteiras arquiteturais | Delimitar composição, Financeiro, casos de uso, apresentação e adaptadores. Definir contratos mínimos usados nesta etapa. | Domínio executável sem React, Firebase ou APIs de plataforma. Contratos permitem delimitar operações e armazenamento ao contexto de um usuário, usando dados fictícios. [Arquitetura](ARQUITETURA.md) |
-| 02.1-C — Ambiente de validação | Separar testes legados e novos, preparar dados fictícios e avaliar execução web com saída de build isolada. | Evidências de tipos, testes e build quando o ambiente permitir, com registro de qualquer bloqueio e verificação de assets Android e lockfile. |
-| 02.1-D — Consolidação | Revisar arquitetura, segurança do isolamento e preparação do núcleo monetário. | Revisão independente das fronteiras e do isolamento, com critérios e dependências da 02.2 registrados. |
+| Entrega | Escopo | Evidência de aceite | Estado |
+|---|---|---|---|
+| 02.1-A — Fundação isolada | Entrada web, estrutura mínima, identidade visual básica e ambiente independente do legado. | Entrada separada e verificação de que a nova aplicação não lê nem grava o armazenamento legado. | Concluída |
+| 02.1-B — Fronteiras arquiteturais | Separar composição, domínio e caso de uso. Usar contratos mínimos e um leitor de teste. | Domínio executável sem React, Firebase ou APIs de plataforma. Os testes delimitam a consulta pelo contexto fictício do usuário. [Arquitetura](ARQUITETURA.md) | Concluída |
+| 02.1-C — Ambiente de validação | Separar testes legados e novos, preparar dados fictícios e avaliar execução web com saída de build isolada. | CI aprovado para tipos, testes, builds, navegador e coexistência. Lockfile e assets Android verificados. [Registro técnico](REGISTRO_TECNICO.md#validação-final-e-evidências) | Concluída |
+| 02.1-D — Consolidação | Revisar arquitetura, segurança do isolamento e preparação do núcleo monetário. | Integração documental autorizada, revisão independente pós-merge e [backup restaurado e verificado](REGISTRO_TECNICO.md#backup-planejado-da-fundação). | Em consolidação |
 
-O início depende da conclusão da atualização documental e de autorização específica. Reaproveitar React, Vite, formatação e elementos visuais conforme a [matriz](ARQUITETURA.md#matriz-de-reaproveitamento). O núcleo monetário começa na 02.2. A persistência local nova começa na 02.7-A. Firebase, autenticação e gerenciamento de contas ficam fora da fase 02. Usar contextos fictícios para preparar e verificar as fronteiras de isolamento. Android e demais módulos ficam fora da 02.1. Os [critérios de autorização e isolamento no Firebase](ARQUITETURA.md#critérios-de-aceite-da-fase-03) serão validados na fase 03.
+Reaproveitar React, Vite, formatação e elementos visuais conforme a [matriz](ARQUITETURA.md#matriz-de-reaproveitamento). O núcleo monetário começa na 02.2. A persistência local nova começa na 02.7-A. Firebase, autenticação e gerenciamento de contas ficam fora da fase 02. Usar contextos fictícios para preparar e verificar as fronteiras de isolamento. Android e demais módulos ficam fora da 02.1. Os [critérios de autorização e isolamento no Firebase](ARQUITETURA.md#critérios-de-aceite-da-fase-03) serão validados na fase 03.
 
 ## 02.2 — Núcleo financeiro e operações monetárias
 
 - **Objetivo e escopo.** Centavos inteiros, validações, soma, divisão, datas civis e contratos das operações. Usar um adaptador em memória para os testes.
-- **Dependência e início.** Contratos da 02.1 e aplicação da regra aprovada para os centavos residuais das parcelas e definição dos limites ainda abertos.
+- **Dependência e início.** Concluir a 02.1-D e obter autorização expressa. Definir limites monetários e de parcelas, validações de entrada, arredondamentos ainda abertos, contratos definitivos e critérios específicos antes da implementação.
 - **Reaproveitar ou modificar.** Reavaliar funções puras de cálculos e datas. Substituir somas em reais decimais no núcleo novo, mantendo a formatação para exibir BRL.
 - **Risco e dados.** Erro em centavos, valores inválidos e diferenças por fuso. Testar em memória, sem converter ou sobrescrever registros antigos.
-- **Aceite, testes e saída.** R$ 100 em três partes soma 10.000 centavos; testa-se valor mínimo, resto, limite, calendário e entrada inválida. API monetária definida antes das operações que a usam.
+- **Aceite, testes e saída.** Operações determinísticas em centavos inteiros, valores exibidos em BRL e totais preservados exatamente. Distribuir os centavos residuais nas primeiras parcelas. R$ 100,00 em três parcelas resulta em R$ 33,34, R$ 33,33 e R$ 33,33. Usar datas civis e calendário, adaptador inicial em memória e dados exclusivamente fictícios. Testar valor mínimo, resto, limites aprovados, calendário e entradas inválidas. Definir a API monetária antes das operações que a usam.
 
 ## 02.3 — Carteira, lançamentos, baixas e estornos
 
@@ -114,4 +114,4 @@ Comparar funcionalidades equivalentes com ferramentas, condições de execução
 
 - **P02-C.** Refinar os detalhes ainda abertos antes da respectiva implementação, incluindo limites de parcelas, casos de edição de séries, arredondamento percentual e o formato mínimo de registro de correções. Usar exemplos fictícios e preservar as regras já aprovadas.
 - **P02-D.** Autorizar a ampliação do workflow somente quando houver novos arquivos de teste, com alteração de CI isolada e revisável.
-- **P02-E.** Após concluir esta atualização documental e sua revisão independente, autorizar separadamente a criação da branch de modernização e o início da 02.1. Aprovar este plano não inicia implementação.
+- **P02-E.** Após o encerramento da 02.1-D, validar as regras abertas e solicitar autorização específica para iniciar a 02.2.
