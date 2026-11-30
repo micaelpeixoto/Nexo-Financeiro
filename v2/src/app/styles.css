@@ -1,0 +1,140 @@
+@import "tailwindcss" source(".");
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --nexo-carmim: #dc143c;
+    --nexo-obsidiana: #090a0f;
+    --nexo-fundo: #050609;
+    --nexo-branco: #ffffff;
+    --nexo-texto-secundario: #b4b6c2;
+    --nexo-borda: #2a2c36;
+    background: var(--nexo-fundo);
+    color: var(--nexo-branco);
+    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  }
+
+  #root {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--nexo-branco);
+    outline-offset: -3px;
+  }
+}
+
+.shell-width {
+  width: min(100%, 38rem);
+  margin-inline: auto;
+}
+
+.shell-header, .shell-footer {
+  background: var(--nexo-obsidiana);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+.shell-header {
+  padding-top: env(safe-area-inset-top, 0px);
+  border-bottom: 1px solid var(--nexo-borda);
+}
+
+.shell-header > div {
+  min-height: 4.25rem;
+  padding-inline: 1rem;
+}
+
+.brand-mark {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 0.625rem;
+  background: var(--nexo-carmim);
+  font-weight: 800;
+}
+
+.foundation {
+  display: grid;
+  align-items: center;
+  padding: 2rem max(1rem, env(safe-area-inset-right, 0px))
+    2rem max(1rem, env(safe-area-inset-left, 0px));
+}
+
+.foundation-card {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1.25rem, 6vw, 2.5rem);
+  border: 1px solid var(--nexo-borda);
+  border-top: 2px solid var(--nexo-carmim);
+  border-radius: 1rem;
+  background: var(--nexo-obsidiana);
+}
+
+.environment-label {
+  color: #ff9eaf;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.foundation-description {
+  color: var(--nexo-texto-secundario);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.shell-footer {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--nexo-borda);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 4rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  font-size: 0.6875rem;
+  line-height: 1.1;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.nav-item:disabled {
+  color: var(--nexo-texto-secundario);
+}
+
+.nav-current {
+  font-weight: 800;
+}
+
+.nav-current svg {
+  color: var(--nexo-carmim);
+}
+
+.nav-current::before {
+  position: absolute;
+  top: 0.3rem;
+  width: 1.25rem;
+  height: 0.1875rem;
+  border-radius: 1rem;
+  background: var(--nexo-carmim);
+  content: "";
+}
+
+.nav-add svg {
+  box-sizing: content-box;
+  padding: 0.625rem;
+  border-radius: 50%;
+  background: var(--nexo-branco);
+  color: var(--nexo-obsidiana);
+}
