@@ -50,4 +50,24 @@ O proprietário autorizou expressamente a integração do [PR #3](https://github
 
 O proprietário aprovou o retorno do fluxo centralizado no Codex. Codex é o executor habitual de implementação, testes, branches, commits, publicação, PRs e merges autorizados. ChatGPT planeja, orienta e revisa de forma independente e usa sua integração GitHub para leitura, salvo exceção expressa. O proprietário aprovou a formalização em [AGENTS.md](../../AGENTS.md) e delegou ao Codex a atualização final do roadmap e deste registro. O merge exige autorização própria após a revisão independente.
 
-A fase 01 está concluída tecnicamente. O encerramento administrativo aguarda a integração e a conferência desta atualização final. A fase 02 permanece sem início.
+A fase 01 foi encerrada técnica e administrativamente após a integração e a conferência do [PR #4](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/4). A implementação da fase 02 permanece sem início.
+
+## NEXO-007 — Backup da fase 01 e recuperação da base oficial
+
+**Impedimento observado pelo Codex.** O Git no terminal Cloud falhou ao conectar ao proxy na porta `8080` (NEXO-005). A causa raiz de rede continua em aberto. A ferramenta Cloud não expôs a configuração efetiva completa das montagens. A revisão automática rejeitou o provisionamento parcial pelo risco de remover montagens existentes.
+
+**Geração relatada pelo proprietário.** No Android, o proprietário instalou o Termux e usou Git 2.56.1 para consultar a `main` oficial, clonar o histórico completo, verificar o histórico e a integridade e gerar o Git Bundle. Restaurou o bundle de forma independente no celular, copiou-o para o armazenamento acessível do Android e o enviou ao ChatGPT e ao Codex. Segundo o proprietário, o ChatGPT também validou o bundle de forma independente. A cópia no Google Drive foi adiada pelo proprietário e não condiciona o desenvolvimento.
+
+| Item | Valor conferido pelo Codex |
+|---|---|
+| Arquivo | `NEXO_BACKUP_FASE_01.bundle` |
+| Tamanho | 7.381.101 bytes |
+| SHA-256 | `24a78b77a9f9dc10b974618039041d6e124513a7451b2571dd4d54febf48d8f9` |
+| Referência | `refs/heads/main` |
+| Commit | `076de29c34d9def083363c0aa7e252fbe6b1fe3a` |
+| Árvore | `c603d4411c1f08c14e031baaf04089f416da57de` |
+| Histórico alcançável | 18 commits e 347 objetos Git |
+
+**Recuperação executada pelo Codex.** Conferiu tamanho e SHA-256 do anexo. `git bundle list-heads` anunciou apenas `refs/heads/main`, e `git bundle verify` passou em repositório vazio, confirmando histórico completo sem pré-requisitos externos. O Git recusou a primeira importação diretamente para a branch selecionada. A recuperação usou `fetch` do bundle para `FETCH_HEAD` e posicionou a `main` local nesse commit. A cópia independente `/workspace/Nexo-Financeiro-modernizacao` ficou limpa. `git fsck --full --no-dangling` passou, todos os objetos alcançáveis estavam presentes e o repositório não era raso. O processo dispensou conexão direta do terminal ao GitHub e preservou as seis cópias históricas.
+
+O bundle cobre o código e o histórico oficial alcançável pela `main`. Outras branches e tags não são anunciadas separadamente. A proteção dos dados financeiros pessoais depende do backup JSON independente. O bundle da fase 00 permaneceu íntegro, com o SHA-256 registrado em NEXO-005. Os bundles permanecem fora do GitHub.

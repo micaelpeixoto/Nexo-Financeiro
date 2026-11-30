@@ -2,7 +2,7 @@
 
 ## Propósito
 
-Um aplicativo web de uso pessoal, organizado em módulos, simples de operar e de manter pelo celular. A meta é R$ 0,00 de custo adicional. A identidade carmim, escura e branca e a praticidade da navegação do Nexo original orientam o produto.
+Um aplicativo web modular, simples de operar e manter pelo celular, para uso individual de múltiplos usuários previamente autorizados. Cada usuário mantém seus dados e operações independentes. [Acesso e isolamento](DECISOES.md#arquitetura-multiusuário) A meta é R$ 0,00 de custo adicional. A identidade carmim, escura e branca e a praticidade da navegação do Nexo original orientam o produto.
 
 ## Módulos
 
@@ -15,7 +15,7 @@ Um aplicativo web de uso pessoal, organizado em módulos, simples de operar e de
 
 A carteira pessoal e o caixa comercial são separados. Operações que cruzam os dois mantêm vínculos explícitos. O usuário tem um local principal para consultar cada informação. A prioridade é web, com Android após estabilização da versão web.
 
-O aplicativo original é referência visual e funcional e pode contribuir com componentes e regras validadas. Seus dados e backups serão preservados. O demonstrador aprovado usa exclusivamente dados fictícios, com publicação em etapa própria. A validação local precede a avaliação de serviços remotos.
+A modernização segue por reconstrução seletiva. O aplicativo original permanece disponível durante o desenvolvimento e orienta a identidade visual e os fluxos úteis. Seus dados e backups serão preservados. A substituição depende de validação e aprovação. [Estratégia aprovada](DECISOES.md#reconstrução-seletiva) O demonstrador aprovado usa exclusivamente dados fictícios, com publicação em etapa própria. A validação local precede a avaliação de serviços remotos.
 
 ## Documentos de referência
 

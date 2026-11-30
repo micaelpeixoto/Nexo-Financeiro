@@ -2,26 +2,29 @@
 
 ## Estado e dependências
 
-A divisão em dez subetapas e a ordem abaixo estão aprovadas. A fase 02 só começa após o encerramento oficial da fase 01 e autorização própria. Firebase, migração de dados reais, publicação web e APK estão fora deste plano de execução inicial.
+A divisão em dez subetapas e a ordem abaixo estão aprovadas. A fase 01 está encerrada. A implementação da fase 02 ainda não começou e depende da conclusão desta atualização documental, da revisão independente e de autorização própria. Firebase, migração de dados reais, publicação web e APK estão fora deste plano de execução inicial.
 
-**Organização aprovada:** manter a numeração e antecipar apenas a fundação da 02.7. A 02.1 define a interface de armazenamento, testes e amostras fictícias. A 02.2 usa um adaptador em memória para provar regras. Antes de expor gravações nas subetapas 02.3 a 02.6, uma entrega 02.7-A valida persistência local, versionamento e recuperação mínima. A 02.7-B completa exportação e restauração após estabilizar o esquema usado nessas operações. Interface, usabilidade, acessibilidade e testes são validados progressivamente em cada entrega. A 02.8 e a 02.10 integram a experiência.
+**Organização aprovada:** manter a numeração e antecipar apenas a fundação da 02.7. A 02.1 estabelece a fundação paralela e define o contrato mínimo de armazenamento, testes e amostras fictícias. A 02.2 usa um adaptador em memória para provar regras. Antes de expor gravações nas subetapas 02.3 a 02.6, uma entrega 02.7-A valida persistência local, versionamento e recuperação mínima. A 02.7-B completa exportação e restauração após estabilizar o esquema usado nessas operações. Interface, usabilidade, acessibilidade e testes são validados progressivamente em cada entrega. A 02.8 e a 02.10 integram a experiência.
 
 Sequência de entrega aprovada: **02.1 → 02.2 → 02.7-A → 02.3 → 02.4 → 02.5 → 02.6 → 02.7-B → 02.8 → 02.9 → 02.10**.
 
 ### Proteções comuns
 
-- Um PR por mudança coerente, com base e diff explícitos, revisão do arquiteto e aprovação antes do merge. Usar a linha de base do Actions para comparação.
-- Trabalho isolado com dados fictícios. Preservar cópias do legado e backups. Usar origem, perfil ou namespace separado enquanto houver protótipos gravando dados.
+- Cada PR intermediário de implementação terá base em `modernizacao/nexo-v2`, diff explícito, revisão do arquiteto e autorização antes do merge. A integração definitiva à `main` exige autorização específica. Usar a linha de base do Actions para comparação.
+- Trabalho isolado com dados fictícios. Preservar cópias do legado e backups. Usar origem web e armazenamento separados. Perfis isolados podem complementar essa separação.
 - Evitar mudanças de dependência, workflow, implantação ou limpeza do legado misturadas a mudanças de regra. Solicitar ampliação do workflow quando houver novos arquivos de testes. A suíte legada de 17 casos permanece referência, mesmo onde seu comportamento não será adotado.
 - Tratar regras pendentes como decisões abertas. Os critérios abaixo não autorizam implementação.
 
-## 02.1 — Estrutura modular e contratos
+## 02.1 — Fundação modular paralela da reconstrução seletiva
 
-- **Objetivo e escopo.** Delimitar Financeiro, composição do app e utilitários, com interface de persistência, formato de IDs e lugar de cada teste. Vendas permanece fora da implementação.
-- **Dependência e início.** Fase 01 integrada, autorização de início e revisão das fronteiras propostas em [ARQUITETURA.md](ARQUITETURA.md).
-- **Reaproveitar ou modificar.** Reaproveitar React, Vite, formatação e entrada web. Extrair responsabilidades de App em passos pequenos, mantendo o estado legado isolado.
-- **Risco e dados.** Ciclos de importação ou inicialização indevida do armazenamento antigo. Fixar fixtures separadas antes de mexer em entradas e adaptadores.
-- **Aceite, testes e saída.** Tipos e suíte de referência passam. Teste estrutural confirma que o domínio roda sem React ou Firebase. Contratos e ponto de extensão de testes revisados antes da 02.2.
+| Entrega | Escopo | Evidência de aceite |
+|---|---|---|
+| 02.1-A — Fundação isolada | Entrada web, estrutura mínima, identidade visual básica e ambiente independente do legado. | Entrada separada e verificação de que a nova aplicação não lê nem grava o armazenamento legado. |
+| 02.1-B — Fronteiras arquiteturais | Delimitar composição, Financeiro, casos de uso, apresentação e adaptadores. Definir contratos mínimos usados nesta etapa. | Domínio executável sem React, Firebase ou APIs de plataforma. Contratos permitem delimitar operações e armazenamento ao contexto de um usuário, usando dados fictícios. [Arquitetura](ARQUITETURA.md) |
+| 02.1-C — Ambiente de validação | Separar testes legados e novos, preparar dados fictícios e avaliar execução web com saída de build isolada. | Evidências de tipos, testes e build quando o ambiente permitir, com registro de qualquer bloqueio e verificação de assets Android e lockfile. |
+| 02.1-D — Consolidação | Revisar arquitetura, segurança do isolamento e preparação do núcleo monetário. | Revisão independente das fronteiras e do isolamento, com critérios e dependências da 02.2 registrados. |
+
+O início depende da conclusão da atualização documental e de autorização específica. Reaproveitar React, Vite, formatação e elementos visuais conforme a [matriz](ARQUITETURA.md#matriz-de-reaproveitamento). O núcleo monetário começa na 02.2. A persistência local nova começa na 02.7-A. Firebase, autenticação e gerenciamento de contas ficam fora da fase 02. Usar contextos fictícios para preparar e verificar as fronteiras de isolamento. Android e demais módulos ficam fora da 02.1. Os [critérios de autorização e isolamento no Firebase](ARQUITETURA.md#critérios-de-aceite-da-fase-03) serão validados na fase 03.
 
 ## 02.2 — Núcleo financeiro e operações monetárias
 
@@ -95,8 +98,20 @@ Sequência de entrega aprovada: **02.1 → 02.2 → 02.7-A → 02.3 → 02.4 →
 - **Risco e dados.** Confundir build bem-sucedido com validação de uso ou iniciar migração cedo. Ensaiar abertura, backup e recuperação somente com dados fictícios; verificar preservação do app antigo e do bundle.
 - **Aceite, testes e saída.** Fluxos aprovados passam, build Vite isolado mantém lockfile e assets Android, evidências mobile são registradas e riscos remanescentes têm destino no roadmap. Encerramento depende de revisão e aprovação do proprietário. Firebase, publicação e migração continuam sujeitos a autorizações próprias.
 
+## Otimização e validação
+
+| Indicador | Linha de base e método de comparação |
+|---|---|
+| Build e dependências | A execução de referência aprovou o build Vite e instalou 184 pacotes. Comparar tamanho bruto e comprimido do build, módulos carregados sob demanda e dependências diretas e transitivas. |
+| Inicialização, memória e renderizações | Sem medições comparativas. Medir abertura fria e quente, tempo até a tela utilizável, memória e quantidade e duração das renderizações nos mesmos fluxos. |
+| Armazenamento e duplicidade | A leitura estática identificou duas rotas de gravação do estado e cálculos repetidos. Medir leituras, gravações, bytes e latência por ação. Revisar duplicidade com a mesma configuração de análise. |
+| Resultados e cobertura dos testes | Há 17 casos legados aprovados na linha de base. Medir cobertura e resultados da versão nova por regra. Preservar a referência legada e distinguir testes de caracterização de testes de aceitação. |
+| Qualidade, segurança e manutenção | Revisar integridade dos dados, isolamento, acessibilidade, dependências entre módulos e facilidade de revisar e reverter mudanças. Validar visualmente em 320, 360 e 390 px. |
+
+Comparar funcionalidades equivalentes com ferramentas, condições de execução e volumes equivalentes de dados fictícios. Registrar diferenças que impeçam comparação direta. Os resultados da [linha de base](REGISTRO_TECNICO.md#linha-de-base-web-validada) não comprovam ganhos na nova versão. Evitar metas arbitrárias de redução de código. Ampliação do workflow exige autorização específica.
+
 ## Propostas para aprovação
 
 - **P02-C.** Refinar os detalhes ainda abertos antes da respectiva implementação, incluindo limites de parcelas, casos de edição de séries, arredondamento percentual e o formato mínimo de registro de correções. Usar exemplos fictícios e preservar as regras já aprovadas.
 - **P02-D.** Autorizar a ampliação do workflow somente quando houver novos arquivos de teste, com alteração de CI isolada e revisável.
-- **P02-E.** Após integrar os documentos da fase 01, autorizar separadamente o início da 02.1. Aprovar este plano não inicia implementação.
+- **P02-E.** Após concluir esta atualização documental e sua revisão independente, autorizar separadamente a criação da branch de modernização e o início da 02.1. Aprovar este plano não inicia implementação.

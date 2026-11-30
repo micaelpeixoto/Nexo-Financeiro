@@ -2,7 +2,7 @@
 
 ## Direção aprovada
 
-Um aplicativo web com módulos internos. A escolha reduz a quantidade de repositórios, sessões, builds e publicações a administrar pelo celular. Um monorepo com apps independentes é opção se surgirem necessidades concretas de implantação separada. Repositórios independentes são adequados quando houver também governança separada. O código atual é referência e será reaproveitado seletivamente. [D18–D29](DECISOES.md)
+Um aplicativo web com módulos internos. A escolha reduz a quantidade de repositórios, sessões, builds e publicações a administrar pelo celular. Um monorepo com apps independentes é opção se surgirem necessidades concretas de implantação separada. Repositórios independentes são adequados quando houver também governança separada. A reconstrução seletiva é a estratégia aprovada para o Financeiro. O aplicativo original permanece como referência e continua disponível durante a modernização. [D18–D29 e D35–D38](DECISOES.md)
 
 ```mermaid
 flowchart TD
@@ -28,18 +28,45 @@ flowchart TD
 - **Comum**: identidade e interface, BRL e centavos, datas civis, identificadores, sessão, adaptadores de armazenamento, entrega de notificações e ferramentas de testes. **Por módulo**: regras, consultas, esquema, validações, critérios de alerta, relatórios e testes de domínio.
 - Regras de domínio não importam React, Firebase ou outro módulo. Um coordenador de integração chama operações explícitas. Adaptadores implementam contratos de persistência. Evitar ciclos e o compartilhamento do `DatabaseState` legado. Cada informação tem uma tela principal de consulta.
 
-Estrutura conceitual proposta, sujeita à revisão de nomes e fronteiras:
+Estrutura conceitual da fundação do Financeiro:
 
 ```text
 src/
-  app/                    composição e navegação
-  modules/financeiro/     domínio, operações, interface e testes
-  modules/vendas/         domínio, operações, interface e testes
-  modules/inteligencia/   consultas e recomendações
-  integration/            contratos e operações vinculadas
-  shared/                 UI, dinheiro, datas e IDs
-  infrastructure/         autenticação, persistência, backup e entrega de alertas
+  app/                               entrada, composição e navegação
+  modules/financeiro/domain/         regras financeiras e tipos do domínio
+  modules/financeiro/application/    casos de uso, consultas e contratos mínimos
+  modules/financeiro/presentation/   telas, componentes e estados de interface
+  infrastructure/                    adaptadores de armazenamento e plataforma
+  shared/                            elementos reutilizados por consumidores reais
 ```
+
+A apresentação chama os casos de uso. Os casos de uso aplicam as regras do domínio e usam contratos para acessar a persistência. O domínio é independente de React, Firebase, APIs de plataforma e outros módulos. Criar diretórios e abstrações à medida que surgirem consumidores reais. A fundação usa origem web e armazenamento separados, com dados fictícios. Integrações Firebase e Android, Vendas e demais módulos ficam para suas etapas.
+
+## Matriz de reaproveitamento
+
+Classificação técnica baseada na auditoria estática anterior à reconstrução. Cada linha indica um candidato e seu critério de validação. Decisões condicionadas, inclusive PIN e Android, permanecem em avaliação. A auditoria original conserva seu contexto histórico. [Evidências da fase 01](AUDITORIA_TECNICA.md)
+
+| Caminho ou grupo | Classe e fundamento | Risco e validação |
+|---|---|---|
+| `index.html`, `src/main.tsx`, `vite.config.ts` | **Reaproveitar/adaptar.** React e Vite oferecem uma entrada conhecida. Ajustar a composição e a saída ao ambiente paralelo. | Verificar entrada e carregamento sob demanda com build Vite isolado e assets Android intactos. |
+| `src/App.tsx` e hooks | **Reescrever** a composição que hoje reúne navegação, estado, efeitos e casos de uso. **Adaptar** hooks de estado visual local conforme o consumidor. | Validar abertura, navegação, formulários e ordem dos efeitos sem replicar estado global monolítico. |
+| `src/types/index.ts` | **Reescrever.** O `DatabaseState` é referência do formato legado. O novo modelo precisa de carteira única, datas efetivas e vínculos explícitos. | Conferir IDs, estornos, séries e integridade do esquema e dos vínculos. |
+| `src/utils/calculations.ts` — dinheiro, orçamento, saldos e metas | **Reescrever.** Receitas pendentes e fallback entram na base percentual antiga. O aporte legado cria despesa e altera progresso. | Validar centavos inteiros, recebimentos efetivos, transporte sem receita, reserva líquida e conservação do patrimônio em realocações. |
+| `calculations.ts` — calendário, parcelas, filtros e sugestões | **Adaptar** calendário, filtros pertinentes e ideias de sugestões determinísticas. **Reescrever** distribuição de parcelas, recorrências e indicadores incompatíveis. | Cobrir fuso, fim de mês, ano bissexto, centavos residuais e edição de futuras pendentes. |
+| `src/utils/i18n.ts` | **Reaproveitar/adaptar.** Preservar BRL e datas brasileiras, com conversão de centavos no limite da apresentação. | Conferir zero, negativos, separador decimal e datas civis. |
+| `Navigation`, `Header`, `CategoryIcon`, `InfoTipButton`, `DatePresetBar`, `src/index.css` | **Reaproveitar/adaptar.** Preservar navegação útil, iconografia e identidade carmim, escura e branca. Ajustar filtros, foco e espaçamentos. | Verificar fontes indisponíveis, contraste, teclado, toque e áreas seguras em 320, 360 e 390 px. |
+| `DashboardView`, `TransactionsView`, `TransactionFormModal`, `TransactionDetailModal`, `BudgetsView`, `GoalsView` | **Adaptar** elementos visuais aproveitáveis e **reescrever** comandos e apuração. Telas atuais calculam parte dos indicadores localmente. | Conciliar saldo livre, baixas, estornos, histórico de orçamento e destino de saldo residual de metas. |
+| `ReportsView`, `CalendarView` | **Adaptar** tabela, evolução e navegação de datas. **Reescrever** apuração conforme as regras novas. | Conciliar tabela, gráficos e CSV sob os mesmos filtros. Separar saldo inicial, recebimentos, despesas, aportes e resgates. |
+| `SettingsView`, `OnboardingModal`, `DetailedGuideModal` e demonstração | **Adaptar.** Reaproveitar configuração, orientação e redefinição protegida onde forem úteis. | Verificar confirmação de ações destrutivas e isolamento da demonstração. Atualizar ajuda para carteira única. |
+| `src/utils/storage.ts` | **Reescrever.** Hoje o estado completo pode ser gravado em IndexedDB e localStorage em momentos distintos. IndexedDB é candidato à nova base local. | Validar confirmação, versões, falha, quota, duas abas, reabertura e recuperação em armazenamento separado. |
+| `src/utils/export.ts` | **Adaptar** CSV e mecânica de download. **Reescrever** restauração e validação de esquema. **Descartar da nova versão** a geração de imagens. | Testar prévia, vínculos, cópia preventiva, cancelamento e restauração íntegra de dados fictícios. |
+| `notifications.ts`, `SecurityLockModal` e PIN em `SettingsView` | **Adaptar** notificações. **Indeterminado** para o mecanismo de segurança novo. O PIN legado usa Base64 reversível. | Testar deduplicação e permissões. Retirada do PIN depende da validação de autenticação, autorização e proteção local. |
+| `EnvelopesModal`, `CategoriesAccountsView`, `YearWrappedModal`, `ShareMonthModal`, anexos, contas e cartões | **Descartar da nova versão** nas partes cuja retirada foi aprovada. Preservar código de referência e dados no original. | Conferir que o legado permanece consultável e que os fluxos novos independem desses cadastros. |
+| `SubscriptionsModal` | **Indeterminado.** Verificar se as recorrências já atendem à necessidade. | Avaliar detecção e falsos positivos com exemplos fictícios. |
+| `package.json`, `bun.lock`, `calculations.test.ts`, `validate-web.yml` | **Reaproveitar/adaptar.** Manter a linha de base web e os 17 testes legados como referência. Criar testes de aceitação separados. | Confirmar usos antes de retirar dependências candidatas. Ampliação do workflow exige autorização específica. |
+| `android/`, Gradle e `scripts/sync-android-assets.mjs` | **Reaproveitar** como referência do legado. **Indeterminado** para reaproveitamento no novo APK. | Após estabilização web, validar build, assinatura, atualização preservando dados, arquivos e notificações no aparelho. |
+
+A revisão estática apontou código residual de envelopes, duplicação na troca de status e cálculos repetidos entre telas. O efeito em desempenho exige medição. Dependências sem importação direta identificada também exigem verificação de scripts, plugins e usos transitivos antes de eventual retirada. [Plano de medição](PLANO_MODERNIZACAO.md#otimização-e-validação)
 
 ## Contratos financeiros
 
@@ -63,13 +90,30 @@ Para verificação futura, partir de R$ 1.000 pessoais, aportar R$ 300, comprar 
 
 **Disponibilidade offline.** Na fase 02, a persistência local armazena os dados do aplicativo no dispositivo. Consultas offline após fechar e reabrir dependem de a aplicação conseguir reabrir e de o armazenamento persistente estar disponível e validado. Na futura integração Firebase, o cache remoto começa em memória e não garante consultas após reabertura. Avaliar cache remoto em disco somente em aparelho confiável. Rascunhos persistentes são armazenados separadamente e não alteram saldos oficiais, estoque ou dívidas. Confirmar operações sincronizadas online, com ação do usuário e revalidação. Após perda de resposta, usar o mesmo ID para consultar ou retomar. O Firestore usa última escrita em mudanças sobre um documento e suas transações falham offline. [Offline](https://firebase.google.com/docs/firestore/manage-data/enable-offline) · [Transações](https://firebase.google.com/docs/firestore/manage-data/transactions)
 
-**Segurança:** avaliar Google Auth em projeto separado da barbearia com acesso negado por padrão e autorizado pelo UID do proprietário. Restringir leitura e escrita, inclusive listagem, por contexto e módulo. Testar permissões e invariantes de operações vinculadas no emulador. Ao sair, encerrar consultas e apagar a visão em memória; definir tratamento dos rascunhos e do cache em aparelho compartilhado. Retirar PIN só após validação remota e local. [Condições de segurança](https://firebase.google.com/docs/firestore/security/rules-conditions)
+### Identidade, autorização e isolamento
 
-**Custo:** referência da 01.6 de um banco Firestore gratuito por projeto, 1 GiB armazenado, 50.000 leituras/dia, 20.000 gravações/dia, 20.000 exclusões/dia e 10 GiB/mês de saída. A estimativa fictícia de 650 leituras e 160 gravações/dia está abaixo desses limites. Medir consultas, índices, reconexões, armazenamento e cotas próprias de Hosting e Auth no piloto. Não ativar Blaze ou serviços pagos. [Cotas](https://firebase.google.com/docs/firestore/quotas)
+Na fase 03, o login Google autentica a identidade e o UID do Firebase identifica cada usuário. Ter uma conta autenticada não concede acesso ao Nexo. Apenas contas previamente autorizadas pelo proprietário podem operar. As regras de segurança do banco aplicam negação por padrão e verificam autorização e titularidade para leituras, listagens e gravações. A interface pode refletir essas regras. Usuários comuns não podem modificar a lista de autorizações.
+
+O escopo de cada UID inclui Financeiro, Vendas, clientes, estoque, fiados, reservas, metas, preferências, análises, recomendações, backups e armazenamento local. Carteira pessoal e caixa comercial permanecem separados dentro desse escopo. Operações vinculadas entre módulos exigem o mesmo UID em todos os recursos envolvidos. Transferências, consultas e operações entre UIDs são proibidas.
+
+O proprietário administra autorizações inicialmente pelo Firebase, sem painel administrativo. A interface normal não concede acesso aos dados de outros usuários, inclusive ao proprietário. Administradores privilegiados da infraestrutura Firebase têm capacidades administrativas que não são limitadas pelas regras comuns de segurança do aplicativo. A fase 03 definirá e validará coleções, regras, provisionamento e revogação. Este modelo conceitual deixa o esquema do banco em aberto. [Condições de segurança](https://firebase.google.com/docs/firestore/security/rules-conditions)
+
+Cache, rascunhos, estado em memória e armazenamento persistente devem ficar isolados por usuário. Ao sair ou trocar de conta, encerrar consultas e limpar a visão em memória, garantindo que a próxima sessão não leia o cache ou os rascunhos da anterior. A revogação deve bloquear novos acessos ao banco quando aplicada. Ela não recolhe arquivos já exportados nem garante remoção imediata de dados em dispositivos desconectados. Definir a política de retenção e limpeza na fase 03. Retirar PIN só após validação remota e local.
+
+### Critérios de aceite da fase 03
+
+- Permitir que uma conta autorizada leia e grave apenas os próprios dados.
+- Bloquear leitura e escrita entre UIDs, listagens fora do escopo, acesso sem autenticação e acesso de contas autenticadas sem autorização.
+- Bloquear autoautorização e alterações da lista por usuários comuns. Verificar revogação, inclusive reconexão e tentativa de novo acesso.
+- Verificar isolamento de cache, rascunhos e armazenamento local após logout, troca de conta e reabertura.
+- Testar exportação e restauração no contexto correto e rejeitar restaurações incompatíveis com esse contexto.
+- Aceitar operações entre módulos do mesmo usuário quando válidas e rejeitar vínculos entre UIDs. Testar regras e invariantes no emulador.
+
+**Custo.** Firebase Spark permanece candidato em projeto separado da barbearia. As cotas gratuitas são finitas e compartilhadas por todos os usuários do projeto. A referência da 01.6 para Firestore é de um banco gratuito por projeto, 1 GiB armazenado, 50.000 leituras/dia, 20.000 gravações/dia, 20.000 exclusões/dia e 10 GiB/mês de saída. A estimativa fictícia de 650 leituras e 160 gravações/dia serve como referência histórica. Medir o consumo agregado de consultas, índices, reconexões e armazenamento, além das cotas de Hosting e Auth, antes de ampliar o acesso. A meta é R$ 0,00 adicional, sem Blaze ou serviços pagos. [Cotas](https://firebase.google.com/docs/firestore/quotas)
 
 ## Backup integrado e migração
 
-JSON independente e versionado, com seções por módulo e referências a operações vinculadas. Backup integrado é o principal. Restauração parcial requer consistência completa e aviso explícito quando um vínculo exigir outra seção. Validar formato, valores, versões, IDs e vínculos, mostrar prévia, verificar cópia preventiva e manter a base antiga até concluir a ativação da restaurada. Sincronização e backup têm finalidades diferentes. Arquivos JSON podem conter informações financeiras sensíveis. A validação de integridade verifica consistência e não criptografa os dados. A criptografia permanece em avaliação. Backups financeiros reais devem ficar fora do GitHub.
+JSON independente e versionado, com seções por módulo e referências a operações vinculadas. Backup integrado é o principal dentro do escopo de cada usuário. Exportação e restauração devem respeitar a titularidade dos dados e dos vínculos. Restauração parcial requer consistência completa e aviso explícito quando um vínculo exigir outra seção. Validar formato, valores, versões, IDs e vínculos, mostrar prévia, verificar cópia preventiva e manter a base antiga até concluir a ativação da restaurada. Sincronização e backup têm finalidades diferentes. Arquivos JSON podem conter informações financeiras sensíveis. A validação de integridade verifica consistência e não criptografa os dados. A criptografia permanece em avaliação. Backups financeiros reais devem ficar fora do GitHub.
 
 Preservar o aplicativo legado e seu backup final. Após validação do novo app, escolher data de corte e cadastrar manualmente saldo inicial, pendências, parcelas futuras, reserva e metas. Conferir totais e evitar duplicidade entre a abertura e lançamentos já contabilizados nela.
 

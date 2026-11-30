@@ -7,7 +7,8 @@
 - Preserve dados, backups e compatibilidade de migração. Não utilize dados financeiros reais em testes, logs ou serviços de IA. Não exponha credenciais.
 - Separe finanças comerciais e pessoais; evite duplicidade de lançamentos. Não implemente inicialmente validade, códigos de barras ou gestão fiscal.
 - Cálculos financeiros determinísticos, com testes; IA generativa interpreta resultados, não substitui a lógica contábil. Operações propostas por agentes exigem autorização.
-- Trabalhe incrementalmente em cópia ou branch separada. Não publique, faça merge ou altere main sem aprovação. Confira estado do Git antes e depois.
+- Trabalhe incrementalmente em cópia ou branch separada. Não publique, faça merge ou altere a "main" sem aprovação. Confira o estado do Git antes e depois.
+- Na reconstrução seletiva, preserve o aplicativo original. Use "modernizacao/nexo-v2" como destino dos PRs intermediários de implementação somente após concluir a atualização documental e obter autorização específica. A integração definitiva à "main" exige validação e autorização própria.
 - Antes de instalar dependências, confira manifesto, lockfile, versões e permissões. Não contorne controles de segurança. Não execute scripts desconhecidos sem inspeção.
 - Registre comandos, resultados, falhas e limitações; não declare testes ou builds aprovados sem execução. Use dados fictícios e cubra regressões.
 - Explique em português, para iniciante: problema, alternativas, vantagens/desvantagens, recomendação, comandos e critérios de validação. Priorize fluxo pelo celular.
