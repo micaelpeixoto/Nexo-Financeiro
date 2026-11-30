@@ -89,6 +89,43 @@ export async function waitForSnapshot(send, origin, result, now = Date.now, slee
   })}`);
 }
 
+export async function checkChromeReadiness(cdp, report, budget = 15_000) {
+  const started = performance.now();
+  const deadline = started + budget;
+  report.status = 'em execução';
+  report.timeoutMs = budget;
+  report.commands = [];
+  for (const method of ['Browser.getVersion', 'Target.getTargets']) {
+    const step = {method, startedMs: Math.round(performance.now() - started)};
+    report.commands.push(step);
+    try {
+      const remaining = Math.floor(deadline - performance.now());
+      if (remaining <= 0) throw Object.assign(new Error(`Timeout em ${method}`), {code: 'CDP_TIMEOUT'});
+      const result = await cdp(method, {}, undefined, remaining);
+      if (performance.now() >= deadline) throw Object.assign(new Error(`Timeout em ${method}`), {code: 'CDP_TIMEOUT'});
+      if (method === 'Browser.getVersion') {
+        assert.ok(result?.product && result?.protocolVersion, 'Resposta de versão CDP inválida');
+        report.product = result.product;
+        report.protocolVersion = result.protocolVersion;
+      } else {
+        assert.ok(Array.isArray(result?.targetInfos), 'Resposta de alvos CDP inválida');
+        report.targetCount = result.targetInfos.length;
+      }
+      step.status = 'aprovado';
+    } catch (error) {
+      step.status = 'reprovado';
+      report.status = 'reprovado';
+      report.failure = {kind: error.code === 'CDP_TIMEOUT' ? 'timeout'
+        : error.code === 'CHROME_EXIT' ? 'processo encerrado' : 'comunicação', ...errorDetails(error)};
+      throw error;
+    } finally {
+      report.elapsedMs = Math.round(performance.now() - started);
+      step.elapsedMs = report.elapsedMs - step.startedMs;
+    }
+  }
+  report.status = 'aprovado';
+}
+
 async function main() {
   const [executable, evidence, runnerTemp] = process.argv.slice(2);
   const origin = 'http://127.0.0.1:3001';
@@ -120,10 +157,14 @@ async function main() {
   }
 
   chrome.on('error', failInfrastructure);
-  chrome.on('exit', (code, signal) => failInfrastructure(new Error(`Chrome encerrou: ${code ?? signal}`)));
+  chrome.on('exit', (code, signal) => failInfrastructure(Object.assign(new Error(`Chrome encerrou: ${code ?? signal}`), {code: 'CHROME_EXIT'})));
   sendPipe.on('error', failInfrastructure);
   receivePipe.on('error', failInfrastructure);
-  receivePipe.on('end', () => failInfrastructure(new Error('Pipe de leitura CDP encerrado')));
+  receivePipe.on('end', () => {
+    const exit = chrome.exitCode ?? chrome.signalCode;
+    failInfrastructure(exit === null ? new Error('Pipe de leitura CDP encerrado')
+      : Object.assign(new Error(`Chrome encerrou: ${exit}`), {code: 'CHROME_EXIT'}));
+  });
   const onInterrupt = () => failInfrastructure(new Error('Piloto interrompido por SIGINT'));
   const onTerminate = () => failInfrastructure(new Error('Piloto interrompido por SIGTERM'));
   process.on('SIGINT', onInterrupt);
@@ -177,11 +218,11 @@ async function main() {
     }
   });
 
-  function cdp(method, params = {}, sessionId) {
+  function cdp(method, params = {}, sessionId, timeoutMs = 8_000) {
     if (fatalError) return Promise.reject(fatalError);
     const id = ++sequence;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => failInfrastructure(new Error(`Timeout em ${method}`)), 8_000);
+      const timer = setTimeout(() => failInfrastructure(Object.assign(new Error(`Timeout em ${method}`), {code: 'CDP_TIMEOUT'})), timeoutMs);
       function complete(error, result) {
         clearTimeout(timer);
         responses.delete(id);
@@ -312,7 +353,13 @@ async function main() {
   }
 
   let results;
+  const readiness = {};
   try {
+    try {
+      await checkChromeReadiness(cdp, readiness);
+    } catch (error) {
+      failInfrastructure(error);
+    }
     results = await runScenarios(check, () => fatalError);
   } finally {
     await cleanup();
@@ -320,7 +367,7 @@ async function main() {
     process.off('SIGTERM', onTerminate);
     const summary = {
       origin, executable, v2CacheObserved: existsSync('v2/.vite-cache'),
-      infrastructureFailure: fatalError ? errorDetails(fatalError) : null, secondaryErrors, results,
+      readiness, infrastructureFailure: fatalError ? errorDetails(fatalError) : null, secondaryErrors, results,
     };
     const report = JSON.stringify(summary, null, 2) + '\n';
     console.log(report);
