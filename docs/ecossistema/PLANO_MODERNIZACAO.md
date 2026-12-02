@@ -2,7 +2,7 @@
 
 ## Estado e dependências
 
-As fases 00 e 01 estão encerradas. A fase 02 está em andamento em `modernizacao/nexo-v2`, com 02.1-A, B e C concluídas. A 02.1-D está em consolidação documental. Sua saída exige integração autorizada, revisão pós-merge e backup verificado. A 02.2 está preparada e aguarda autorização própria de início. Firebase, migração de dados reais, publicação web e APK ficam fora desta fase inicial.
+As fases 00 e 01 estão encerradas. A fase 02 está em andamento em `modernizacao/nexo-v2`. A 02.1 está concluída com T01–T10 aceitos. A 02.2 foi implementada, validada e integrada pelo PR #12 e está em consolidação documental. A 02.7-A permanece sem início e exige planejamento e autorização próprios. Firebase, migração de dados reais, publicação web e APK ficam fora desta etapa.
 
 **Organização aprovada:** manter a numeração e antecipar apenas a fundação da 02.7. A 02.1 estabelece a fundação paralela e usa contratos experimentais de leitura, testes e amostras fictícias. A 02.2 usa um adaptador em memória para provar regras. Antes de expor gravações nas subetapas 02.3 a 02.6, uma entrega 02.7-A valida persistência local, versionamento e recuperação mínima. A 02.7-B completa exportação e restauração após estabilizar o esquema usado nessas operações. Interface, usabilidade, acessibilidade e testes são validados progressivamente em cada entrega. A 02.8 e a 02.10 integram a experiência.
 
@@ -22,17 +22,16 @@ Sequência de entrega aprovada: **02.1 → 02.2 → 02.7-A → 02.3 → 02.4 →
 | 02.1-A — Fundação isolada | Entrada web, estrutura mínima, identidade visual básica e ambiente independente do legado. | Entrada separada e verificação de que a nova aplicação não lê nem grava o armazenamento legado. | Concluída |
 | 02.1-B — Fronteiras arquiteturais | Separar composição, domínio e caso de uso. Usar contratos mínimos e um leitor de teste. | Domínio executável sem React, Firebase ou APIs de plataforma. Os testes delimitam a consulta pelo contexto fictício do usuário. [Arquitetura](ARQUITETURA.md) | Concluída |
 | 02.1-C — Ambiente de validação | Separar testes legados e novos, preparar dados fictícios e avaliar execução web com saída de build isolada. | CI aprovado para tipos, testes, builds, navegador e coexistência. Lockfile e assets Android verificados. [Registro técnico](REGISTRO_TECNICO.md#validação-final-e-evidências) | Concluída |
-| 02.1-D — Consolidação | Revisar arquitetura, segurança do isolamento e preparação do núcleo monetário. | Integração documental autorizada, revisão independente pós-merge e [backup restaurado e verificado](REGISTRO_TECNICO.md#backup-planejado-da-fundação). | Em consolidação |
+| 02.1-D — Consolidação | Revisar arquitetura, segurança do isolamento e preparação do núcleo monetário. | Integração documental autorizada, revisão independente pós-merge e [backup restaurado e verificado](REGISTRO_TECNICO.md#backup-planejado-da-fundação). T01–T10 aceitos. | Concluída |
 
 Reaproveitar React, Vite, formatação e elementos visuais conforme a [matriz](ARQUITETURA.md#matriz-de-reaproveitamento). O núcleo monetário começa na 02.2. A persistência local nova começa na 02.7-A. Firebase, autenticação e gerenciamento de contas ficam fora da fase 02. Usar contextos fictícios para preparar e verificar as fronteiras de isolamento. Android e demais módulos ficam fora da 02.1. Os [critérios de autorização e isolamento no Firebase](ARQUITETURA.md#critérios-de-aceite-da-fase-03) serão validados na fase 03.
 
 ## 02.2 — Núcleo financeiro e operações monetárias
 
-- **Objetivo e escopo.** Centavos inteiros, validações, soma, divisão, datas civis e contratos das operações. Usar um adaptador em memória para os testes.
-- **Dependência e início.** Concluir a 02.1-D e obter autorização expressa. Definir limites monetários e de parcelas, validações de entrada, arredondamentos ainda abertos, contratos definitivos e critérios específicos antes da implementação.
-- **Reaproveitar ou modificar.** Reavaliar funções puras de cálculos e datas. Substituir somas em reais decimais no núcleo novo, mantendo a formatação para exibir BRL.
-- **Risco e dados.** Erro em centavos, valores inválidos e diferenças por fuso. Testar em memória, sem converter ou sobrescrever registros antigos.
-- **Aceite, testes e saída.** Operações determinísticas em centavos inteiros, valores exibidos em BRL e totais preservados exatamente. Distribuir os centavos residuais nas primeiras parcelas. R$ 100,00 em três parcelas resulta em R$ 33,34, R$ 33,33 e R$ 33,33. Usar datas civis e calendário, adaptador inicial em memória e dados exclusivamente fictícios. Testar valor mínimo, resto, limites aprovados, calendário e entradas inválidas. Definir a API monetária antes das operações que a usam.
+- **Implementação integrada.** Operações exatas em centavos, conversão e formatação BRL, divisão de uma a 120 parcelas, datas civis com entrada e exibição brasileiras e vencimentos mensais ancorados. Uma prévia experimental exercita o contrato e o adaptador em memória por contexto fictício. [Decisões D47–D51](DECISOES.md#núcleo-financeiro-e-operações-monetárias) · [Arquitetura implementada](ARQUITETURA.md#núcleo-financeiro-implementado-na-022)
+- **C01–C07.** Aprovados quanto à representação em centavos, rejeição de entradas e resultados inválidos, exatidão da conversão e do total das parcelas, calendário independente de fuso, funções puras e isolamento defensivo do contrato.
+- **C08–C09.** CI oficial aprovado com 52 testes permanentes, TypeScript, builds isolados, piloto visual e coexistência. Legado, `main`, dependências, lockfile e Android preservados. [Validação oficial](REGISTRO_TECNICO.md#validação-oficial-da-022)
+- **C10 — Parcialmente atendido.** Implementação, CI, integração funcional e revisão pós-merge confirmados. A integração autorizada desta consolidação e sua revisão final completam o critério. O próprio merge documental e sua revisão constituem essa evidência de saída, sem PR adicional apenas para registrá-la.
 
 ## 02.3 — Carteira, lançamentos, baixas e estornos
 
@@ -61,7 +60,7 @@ Reaproveitar React, Vite, formatação e elementos visuais conforme a [matriz](A
 ## 02.6 — Parcelamentos e recorrências
 
 - **Objetivo e escopo.** Quantidade personalizada, preservação do total, recorrências mensal e anual e edição individual ou das futuras pendentes.
-- **Dependência e início.** Centavos e calendário da 02.2, baixas e contratos de lançamento da 02.3. Preservar o dia de referência original dos vencimentos. Ainda é preciso definir a quantidade máxima e os detalhes da edição.
+- **Dependência e início.** Centavos e calendário da 02.2, baixas e contratos de lançamento da 02.3. Preservar o dia de referência original dos vencimentos. O limite de 120 parcelas foi aprovado em D48. Os detalhes da edição serão definidos na 02.6.
 - **Reaproveitar ou modificar.** Reaproveitar avanço mensal seguro após teste. Refatorar atalhos, grupos e regras de recorrência. O novo fluxo não exige cartão nem oferece frequência semanal.
 - **Risco e dados.** Remover parcela paga, gerar ocorrência duplicada ou perder centavo. Identificar série e ocorrência, persistir data original e trabalhar com séries fictícias antes de qualquer migração.
 - **Aceite, testes e saída.** Somar as parcelas exatamente, atribuir os centavos residuais a partir das primeiras parcelas e preservar o dia de referência ao passar por meses curtos. Testar janeiro a março, ano bissexto e edição de pendentes sem alterar valores e datas efetivas das pagas.
@@ -69,7 +68,7 @@ Reaproveitar React, Vite, formatação e elementos visuais conforme a [matriz](A
 ## 02.7 — Persistência local e backup
 
 - **Objetivo e escopo.** **02.7-A:** armazenamento local principal, versões, confirmação de gravação, fixtures e recuperação mínima. **02.7-B:** JSON versionado, prévia, cópia preventiva, ativação segura após validar e formato extensível ao backup integrado.
-- **Dependência e início.** A inicia após 02.1 e 02.2. B completa depois de estabilizar os modelos da 02.3–02.6. Usar IndexedDB como candidato local inicial e confirmar o tratamento de falhas ao validar o adaptador.
+- **Dependência e início.** A permanece sem início e exige concluir a consolidação da 02.2, planejar a entrega e obter autorização própria. B completa depois de estabilizar os modelos da 02.3–02.6. Usar IndexedDB como candidato local inicial e confirmar o tratamento de falhas ao validar o adaptador.
 - **Reaproveitar ou modificar.** Reusar ideias de IndexedDB e download manual. Substituir arbitragem por horário entre cópias completas e importação direta no estado ativo.
 - **Risco e dados.** Gravar parcialmente, perder registros ou restaurar vínculos órfãos. Usar namespace separado e manter a cópia anterior recuperável até confirmar a nova.
 - **Aceite, testes e saída.** 02.7-A demonstra persistência local, reabertura, tratamento de quota e preservação da última gravação válida. Testar separadamente a reabertura offline, que depende da aplicação e dos dados disponíveis em armazenamento persistente validado. A futura integração Firebase terá cache remoto inicialmente em memória e rascunhos separados dos saldos oficiais. 02.7-B demonstra exportação e restauração com JSON inválido, versão desconhecida, vínculos quebrados, cancelamento e falha induzida. Restaurar fixture válida reproduz os totais. Tratar JSON como potencialmente sensível e limitar o GitHub a dados fictícios de teste. A integridade do arquivo não fornece criptografia. Criptografia permanece em avaliação. Nenhuma migração real nesta etapa.
@@ -105,13 +104,13 @@ Reaproveitar React, Vite, formatação e elementos visuais conforme a [matriz](A
 | Build e dependências | A execução de referência aprovou o build Vite e instalou 184 pacotes. Comparar tamanho bruto e comprimido do build, módulos carregados sob demanda e dependências diretas e transitivas. |
 | Inicialização, memória e renderizações | Sem medições comparativas. Medir abertura fria e quente, tempo até a tela utilizável, memória e quantidade e duração das renderizações nos mesmos fluxos. |
 | Armazenamento e duplicidade | A leitura estática identificou duas rotas de gravação do estado e cálculos repetidos. Medir leituras, gravações, bytes e latência por ação. Revisar duplicidade com a mesma configuração de análise. |
-| Resultados e cobertura dos testes | Há 17 casos legados aprovados na linha de base. Medir cobertura e resultados da versão nova por regra. Preservar a referência legada e distinguir testes de caracterização de testes de aceitação. |
+| Resultados e cobertura dos testes | A linha de base tem 17 casos legados aprovados. O CI da 02.2 aprovou 52 testes permanentes, incluindo esses 17. Medir cobertura e resultados da versão nova por regra. Preservar a referência legada e distinguir testes de caracterização de testes de aceitação. |
 | Qualidade, segurança e manutenção | Revisar integridade dos dados, isolamento, acessibilidade, dependências entre módulos e facilidade de revisar e reverter mudanças. Validar visualmente em 320, 360 e 390 px. |
 
 Comparar funcionalidades equivalentes com ferramentas, condições de execução e volumes equivalentes de dados fictícios. Registrar diferenças que impeçam comparação direta. Os resultados da [linha de base](REGISTRO_TECNICO.md#linha-de-base-web-validada) não comprovam ganhos na nova versão. Evitar metas arbitrárias de redução de código. Ampliação do workflow exige autorização específica.
 
 ## Propostas para aprovação
 
-- **P02-C.** Refinar os detalhes ainda abertos antes da respectiva implementação, incluindo limites de parcelas, casos de edição de séries, arredondamento percentual e o formato mínimo de registro de correções. Usar exemplos fictícios e preservar as regras já aprovadas.
+- **P02-C.** Refinar os detalhes ainda abertos antes da respectiva implementação, incluindo casos de edição de séries, arredondamento percentual e o formato mínimo de registro de correções. Usar exemplos fictícios e preservar as regras já aprovadas.
 - **P02-D.** Autorizar a ampliação do workflow somente quando houver novos arquivos de teste, com alteração de CI isolada e revisável.
-- **P02-E.** Após o encerramento da 02.1-D, validar as regras abertas e solicitar autorização específica para iniciar a 02.2.
+- **P02-E — Atendida.** Após o encerramento da 02.1-D, o proprietário aprovou E01–E04 para o planejamento da 02.2 e F01–F10 para sua implementação.
