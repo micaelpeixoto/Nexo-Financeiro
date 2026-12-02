@@ -12,7 +12,7 @@ const message = error => error instanceof Error ? error.message : String(error);
 class ProtocolError extends Error {}
 class NavigationDeadline extends Error {}
 
-function navigationTransition(error) {
+export function navigationTransition(error) {
   return error instanceof ProtocolError && [
     'Cannot find context with specified id',
     'Cannot find default execution context',
@@ -20,7 +20,7 @@ function navigationTransition(error) {
   ].includes(error.message);
 }
 
-async function eventually(label, check, limit = 30_000, signal, retry = () => false) {
+export async function eventually(label, check, limit = 30_000, signal, retry = () => false) {
   const deadline = performance.now() + limit;
   let cause;
   while (performance.now() < deadline) {
@@ -66,7 +66,7 @@ async function ownsListener(pid, port) {
   return false;
 }
 
-function start(executable, args, options) {
+export function start(executable, args, options) {
   const child = spawn(executable, args, {...options, detached: true});
   const state = {child};
   child.once('exit', (code, signal) => { state.exit = {code, signal}; });
@@ -132,7 +132,7 @@ async function signalSession(session, signal) {
   return sent;
 }
 
-async function stop(state, planned = false) {
+export async function stop(state, planned = false) {
   if (planned) {
     requireRunning(state, state.label);
     const procStat = await readFile(`/proc/${state.child.pid}/stat`, 'utf8');
