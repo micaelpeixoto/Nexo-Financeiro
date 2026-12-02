@@ -83,6 +83,7 @@ Integrações confirmadas pelo GitHub. Horários de Brasília.
 | [#8](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/8) | Fundação isolada (02.1-A) | 30/11/2026, 08:01:04 | `b6b0a8c6f2299e8110227b3f99b56e92e7108d7c` | `1fc7784efeace547e3163e9a7c3d816adca9b873` |
 | [#9](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/9) | Fronteiras e contratos (02.1-B) | 30/11/2026, 08:56:20 | `fb53922ecef8ec1b7ff98825231c97d725ad3c7a` | `7e4151e3f49af1baea530cb1696f947b5f022219` |
 | [#10](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/10) | Validação estrutural e coexistência (02.1-C) | 30/11/2026, 16:09:58 | `9e5af46b11b48b4e3aaf9c2ec043762e7160e5c5` | `508eec10859e9053f3317fd4cbec7f2dd2c08e57` |
+| [#11](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/11) | Consolidação da fundação (02.1-D) | 30/11/2026, 16:59:37 | `a9d59a25dbceb64e3bc16d4d3f4850cf8961d3bb` | `42cc892c1ce2670eb7659b553a00fc9db3c4e652` |
 
 ### Ocorrências e respostas
 
@@ -124,6 +125,67 @@ Em 30/11/2026, o proprietário confirmou por relato consumo bruto anterior de US
 
 ### Backup planejado da fundação
 
-Após a integração documental, gerar preferencialmente pelo Termux o `NEXO_BACKUP_FUNDACAO_02_1.bundle`. Conferir os HEADs oficiais pós-integração e gerar o bundle explicitamente com as refs locais verificadas `refs/heads/main` e `refs/heads/modernizacao/nexo-v2` e todo o histórico alcançável por ambas. Registrar SHA-256 e `git bundle verify`. Restaurar independentemente em um repositório vazio, executar `git fsck` e comparar os dois HEADs e as respectivas árvores com as referências oficiais. Copiar o bundle para armazenamento acessível no Android. Google Drive permanece opcional. Preservar os dois bundles anteriores.
+O procedimento previsto em D46 foi executado. A 02.1-D foi integrada pelo PR #11 e passou por revisão independente pós-merge. A [execução 46498244080](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46498244080), tentativa 1, [job 142128859894](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46498244080/job/142128859894), validou a mesma árvore do merge definitivo. O [artefato 15413989773](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46498244080/artifacts/15413989773) tem 158.178 bytes compactados e SHA-256 informado pelo GitHub `845824abbb2764137cf8d84bcb73493a1fa308e9f07e75e10e60efc7d4d23e86`. O proprietário confirmou sua preservação permanente. A cópia armazenada pelo proprietário ficou fora da verificação de bytes do Codex.
 
-O terceiro bundle segue pendente. Ele preserva código e histórico Git. Os dados financeiros exigem o backup JSON independente previsto nas decisões do projeto.
+O proprietário confirmou a geração de `NEXO_BACKUP_FUNDACAO_02_1.bundle` pelo Termux, a restauração em repositório vazio, `git bundle verify`, `git fsck`, a verificação dos commits e árvores restaurados e a preservação de cópias idênticas. Os metadados informados são 7.432.915 bytes e SHA-256 `f919c697933280e93bfe79257cc42180f6ff9680323d279418b0a9d4c5b6c447`.
+
+| Referência preservada | Commit | Árvore |
+|---|---|---|
+| `refs/heads/main` | `586c79d23eae66bdb9129f9427618bd9b70a7fdb` | `16d72ae425641322095e96774fb5e96eecfdf867` |
+| `refs/heads/modernizacao/nexo-v2` | `a9d59a25dbceb64e3bc16d4d3f4850cf8961d3bb` | `42cc892c1ce2670eb7659b553a00fc9db3c4e652` |
+
+O Codex verificou na cópia Git íntegra o histórico alcançável pelas duas referências (35 commits e 436 objetos Git). A conferência dos bytes e da restauração do terceiro bundle permanece atribuída ao proprietário. A revisão pós-merge do Nikola, ChatGPT, é uma evidência separada sobre a integração documental. O proprietário aprovou E01–E04 e aceitou T01–T10, encerrando a fundação 02.1 e autorizando o planejamento da 02.2. O bundle preserva código e histórico Git. Os dados financeiros pessoais exigem o backup JSON independente previsto em D31.
+
+## Núcleo financeiro da 02.2
+
+### Implementação, revisão e correção R01
+
+- **F01–F10.** Implementação local autorizada em três blocos. A desenvolveu dinheiro e operações monetárias. B implementou calendário civil com entrada e exibição brasileiras conforme F05 reformulada. C implementou a prévia de parcelamento, o contrato e o adaptador em memória com dados fictícios. [Arquitetura implementada](ARQUITETURA.md#núcleo-financeiro-implementado-na-022) · [Decisões D47–D51](DECISOES.md#núcleo-financeiro-e-operações-monetárias)
+- **Revisão inicial e J01–J05.** Nikola identificou R01, uma fragilidade defensiva do contrato experimental. O adaptador em memória já separava os contextos fictícios, sem vazamento real observado. Faltava informação no retorno para o caso de uso rejeitar uma prévia de outro usuário entregue por um adaptador incorreto. O contrato agora expõe `ownerId` e a leitura confere esse campo antes de acessar `input`. Ausência, titularidade inválida ou incompatível, entrada inválida e falha do adaptador permanecem distinguíveis. Foram alterados somente `installment-preview.ts`, `installment-preview.test.ts` e `in-memory-installment-previews.ts`. O diff complementar foi +68/−13. O diff acumulado foi de oito arquivos, +611/−1. Dinheiro, calendário, workflow original da 02.2 e demais arquivos protegidos permaneceram intactos durante R01.
+- **P01–P05, M01–M06 e K01–K06.** O proprietário autorizou a publicação da implementação corrigida, a integração funcional após CI e revisão independente e, após a revisão pós-merge, a preparação exclusivamente local desta consolidação. A saída documental segue D51.
+
+| Pacote | Bytes | Entradas | SHA-256 |
+|---|---:|---:|---|
+| `NEXO_02_2_REVISAO.zip` | 32.040 | 15 | `c22218ef7677aca2732add53046e353f6f076b2786c81a1b465cb93de3ea59f4` |
+| `NEXO_02_2_REVISAO_CORRIGIDA.zip` | 19.724 | 10 | `fbcade5e3f0579407a3363ee1264bd45d2a1c94e68075ff9db2d55c667849978` |
+
+| Patch | SHA-256 |
+|---|---|
+| Original | `b145ab4b928855c2bdd6b45babf3a2d0e5567ae55d3f3502d520aa76d66bd109` |
+| Complementar R01 | `bf30ec92290615821653bbdc2f4ca4a97ec12c555e7438a1267781c6104cdb05` |
+| Acumulado | `d1e6e86c4d198fd34775804713d1955d8cfe53ac56104486fec706a4ed8b5eb7` |
+
+Os relatórios locais do Codex registraram a reaplicação do original seguido do complementar e a reaplicação independente do acumulado. Ambas reproduziram byte a byte a implementação corrigida. A revisão independente de Nikola aprovou R01 e a publicação. Os controles complementares relatados na revisão são evidências separadas da execução oficial.
+
+**Validação local anterior ao CI.** No Node 24.22.3 o Codex registrou 24/24 testes da versão original, depois 27/27 da versão corrigida e 8/8 estruturais. Os 17 testes legados passaram em ambiente temporário por executor alternativo, com adaptação local de imports de tipo e extensões. A execução local com Bun, TypeScript oficial, `tsx`, os builds e o navegador ficou limitada pela disponibilidade das ferramentas e pelas restrições do Cloud. NEXO-005 permanece aberto quanto à causa raiz do proxy 8080. A integração GitHub foi a alternativa operacional autorizada.
+
+### Integração funcional do PR nº 12
+
+O [PR nº 12](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/12) foi integrado a `modernizacao/nexo-v2` em 30/11/2026 às 21h20min48s, horário de Brasília.
+
+| Referência | SHA |
+|---|---|
+| Commit local correspondente | `e2adbc1e95c318110a419498fae911243d6b11f5` |
+| Commit remoto aprovado e segundo pai | `c4e04bc66b7bcd96ab48dd53fc274589f82fdc9c` |
+| Base oficial e primeiro pai | `a9d59a25dbceb64e3bc16d4d3f4850cf8961d3bb` |
+| Merge definitivo | `a7997871c4554fdc7428c6301ba7aed290408c39` |
+| Árvore aprovada, testada e integrada | `401339ff10c027ef28b1823901da3269341a56ae` |
+
+O Codex verificou árvores e pais, além da equivalência de conteúdo entre o commit remoto aprovado, o merge temporário do CI e o merge definitivo. A revisão independente confirmou as comparações de conteúdo disponíveis no GitHub. A `main` e a branch de origem `feat/02-2-nucleo-financeiro` foram preservadas.
+
+### Validação oficial da 02.2
+
+A [execução 46541979788](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46541979788), tentativa 1, [job 142282744228](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46541979788/job/142282744228), testou o merge temporário `88d2716fd3eed194c85d70f5c9653bb0e95af3e1`, árvore `401339ff10c027ef28b1823901da3269341a56ae`. O ambiente usou Ubuntu 24.04.5, Node 24.22.3, Bun 1.4.0, TypeScript 7.0.2, Vite 8.3.7 e Chrome 158.0.8127.36.
+
+- **Testes permanentes.** 17/17 legados por `tsx`, 8/8 estruturais e 27/27 da 02.2, totalizando 52. O teste de parcelamento percorreu 600 combinações determinísticas internas. Os testes de data confirmaram equivalência entre São Paulo e Auckland. Os testes do contrato cobriram isolamento e rejeição de proprietário incompatível.
+- **Tipos, builds e navegador.** Instalação congelada, TypeScript, 13 caminhos obrigatórios e dois builds isolados aprovados. Seis cenários visuais aprovados. Coexistência, caches separados, isolamento de marcadores fictícios em localStorage e IndexedDB e independência operacional nos dois sentidos aprovados. O Chrome encerrou por `Browser.close` com código 0. Lockfile e Android preservados.
+- **Duração e avisos.** Duração informada de 27 segundos, sem base comparativa para inferir otimização. Avisos de depreciação do Node 20 em Actions e diagnósticos de D-Bus foram registrados como não bloqueantes na execução. A estabilidade futura da infraestrutura permanece sujeita às condições de execução.
+- **Artefato.** [15437156825](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46541979788/artifacts/15437156825), 15 arquivos, 205.328 bytes antes da compactação e 158.172 bytes compactados. Expiração em 03/12/2026 às 21h03min58s, Brasília. SHA-256 informado pelo GitHub `852a4e1a07b7f116eec66146d0653595af9b1dc59ae9916a70d390b584b52a7d`. O proprietário confirmou a preservação permanente dos artefatos dos PRs nº 11 e nº 12. A conferência dos bytes das cópias armazenadas ficou fora desta rodada.
+
+### Conferência financeira da 02.2
+
+A última conferência histórica de novembro registrou US$ 0,09 brutos, US$ 0,09 em descontos e US$ 0,00 cobráveis, sem confirmação do fechamento mensal definitivo. Em 30/11/2026, aproximadamente às 21h10 de Brasília, o painel já mostrava o período de dezembro. As capturas confirmaram consumo bruto e descontos inferiores a US$ 0,01, US$ 0,00 cobráveis pelo Actions, GitHub Free e Copilot Free a US$ 0,00 por mês, zero créditos adicionais de IA e nenhum próximo pagamento indicado. O painel exibia processamento de US$ 0 de US$ 12 incluídos e armazenamento de 0 GB de 0,5 GB incluídos. O indicador arredondado não comprova ausência de armazenamento físico. O custo adicional identificado foi R$ 0,00. A meta de custo adicional zero permanece, e serviços pagos exigem autorização.
+
+### Situação de saída
+
+C01–C09 estão aprovados. C10 fica parcialmente atendido até a integração autorizada e a revisão final desta consolidação. A 02.7-A permanece sem início e depende de planejamento e autorização próprios. [Plano e critérios](PLANO_MODERNIZACAO.md#022--núcleo-financeiro-e-operações-monetárias)

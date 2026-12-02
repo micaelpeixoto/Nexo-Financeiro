@@ -32,6 +32,17 @@ flowchart TD
 
 A validação real comprovou a separação entre as origens web, a coexistência e o isolamento de marcadores fictícios em localStorage e IndexedDB. A V2 ainda não tem persistência financeira própria, autenticação, autorização real por UID ou integração Firebase. `UserContext` é um parâmetro fictício de teste de contratos e não oferece proteção de acesso. [Resultados e limitações](REGISTRO_TECNICO.md#fundação-modular-da-021)
 
+## Núcleo financeiro implementado na 02.2
+
+| Caminho | Implementação integrada pelo PR #12 |
+|---|---|
+| [`v2/src/shared/money/money.ts`](../../v2/src/shared/money/money.ts) | Tipos marcados `Cents` e `PositiveCents`. `cents` e `positiveCents` validam em tempo de execução. `addCents`, `subtractCents` e `compareCents` operam em centavos inteiros. `parseBRLCents` converte texto com exatidão e `formatBRL` exibe BRL. `splitInstallments` usa quociente inteiro e entrega um centavo a mais às primeiras parcelas conforme o resíduo. |
+| [`v2/src/shared/dates/civil-date.ts`](../../v2/src/shared/dates/civil-date.ts) | Tipo marcado `CivilDate` e validação por `civilDate`. `parseBrazilianDate` e `formatBrazilianDate` convertem entre DD/MM/AAAA e AAAA-MM-DD. `compareCivilDates`, `isLeapYear` e `daysInMonth` seguem o calendário gregoriano. `monthlyDueDate` usa a data original com o deslocamento em meses. Ajusta ao último dia de meses curtos e volta ao dia original quando possível, independentemente de fuso. |
+| [`v2/src/modules/financeiro/application/installment-preview.ts`](../../v2/src/modules/financeiro/application/installment-preview.ts) | `saveInstallmentPreview` valida e calcula a prévia antes de gravar por `InstallmentPreviewStore.save`. `readInstallmentPreview` usa `find` com o `UserContext` existente. `undefined` indica ausência. Um `StoredInstallmentPreview` traz `ownerId` e `input`. A leitura verifica o proprietário antes de acessar a entrada e, se compatível, revalida valor, quantidade e datas. A aplicação rejeita respostas incompatíveis e propaga falhas do adaptador. |
+| [`v2/src/modules/financeiro/infrastructure/in-memory-installment-previews.ts`](../../v2/src/modules/financeiro/infrastructure/in-memory-installment-previews.ts) | `inMemoryInstallmentPreviews` implementa o contrato com um mapa independente por instância e uma prévia por contexto fictício. A gravação cria uma entrada validada e a leitura devolve novas cópias do registro e de sua entrada. |
+
+As funções compartilhadas independem de React, Firebase e APIs de armazenamento. Os contratos da 02.1-B permanecem vigentes. A prévia é uma prova experimental em memória. Lançamentos definitivos, persistência financeira e controle de acesso de produção pertencem às etapas próprias. Os marcadores fictícios do teste de coexistência são a única prova de uso de IndexedDB na fundação, e IndexedDB permanece candidato para a 02.7-A. [Registro técnico](REGISTRO_TECNICO.md#núcleo-financeiro-da-022)
+
 ## Limites e organização
 
 - **Financeiro** controla carteira pessoal, recebimentos, gastos, orçamentos, reserva, metas, recorrências e relatórios pessoais. **Vendas** controla clientes, produtos, estoque, compras para revenda, venda, dívida, custo, lucro, caixa e reposição. Um módulo não acessa diretamente as tabelas do outro.
@@ -80,6 +91,8 @@ Classificação técnica baseada na auditoria estática anterior à reconstruç�
 A revisão estática apontou código residual de envelopes, duplicação na troca de status e cálculos repetidos entre telas. O efeito em desempenho exige medição. Dependências sem importação direta identificada também exigem verificação de scripts, plugins e usos transitivos antes de eventual retirada. [Plano de medição](PLANO_MODERNIZACAO.md#otimização-e-validação)
 
 ## Contratos financeiros
+
+As operações desta seção descrevem contratos planejados para etapas posteriores.
 
 | Ação | Regra conceitual |
 |---|---|
