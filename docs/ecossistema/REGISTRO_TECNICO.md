@@ -188,4 +188,89 @@ A última conferência histórica de novembro registrou US$ 0,09 brutos, US$ 0,0
 
 ### Situação de saída
 
-C01–C09 estão aprovados. C10 fica parcialmente atendido até a integração autorizada e a revisão final desta consolidação. A 02.7-A permanece sem início e depende de planejamento e autorização próprios. [Plano e critérios](PLANO_MODERNIZACAO.md#022--núcleo-financeiro-e-operações-monetárias)
+C01–C10 estão aprovados e a 02.2 está encerrada. O [PR #13](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/13) integrou o commit documental `3cd95f2ba2caafe592ca427370f6dc8aea73bba9` em 02/12/2026 às 12h12min19s, horário de Brasília. O merge `6d47eb17351d9a2e8f2c4afb132c667d41697a3a`, o commit documental e o merge temporário testado `5f861da3191d2bfa531e6b0cfcb6b99669c5614e` têm a mesma árvore `fdc1d804756e6b3ff88a7ffd1499676c11ef309c`. O proprietário confirmou a conclusão da revisão independente pós-merge. [Plano e critérios](PLANO_MODERNIZACAO.md#022--núcleo-financeiro-e-operações-monetárias)
+
+A [execução 46910004844](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46910004844), tentativa 1, [job 143562539009](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46910004844/job/143562539009), concluiu com sucesso. Duração do job de 48 segundos. O [artefato 15619905952](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46910004844/artifacts/15619905952) tem 15 arquivos, 205.330 bytes antes da compactação e 158.160 bytes compactados. Expiração em 05/12/2026 às 12h04min35s, Brasília. SHA-256 informado pelo GitHub: `c12ef2128d2518b3b2b63780692d63b699ed46fc851c8ce3b22a5428f7138d72`. A preservação permanente foi confirmada pelo proprietário. Esta conferência abrangeu os metadados e a medição nos logs.
+
+### Recuperação G02 e retomada da sessão
+
+A sessão original ficou temporariamente indisponível. Na recuperação G02, a sessão alternativa recuperou a base oficial e o pacote documental da 02.2 e concluiu um clone usando a permissão de rede fornecida pela ferramenta. O PR #13 já havia sido publicado pela sessão original, e a recuperação dispensou nova publicação. O proprietário escolheu retomar o trabalho na sessão original após seu retorno. G01 e G03 foram dispensadas por preferência do proprietário, mantendo-se a metodologia de desenvolvimento e preservação de backups e evidências já estabelecida. G02 foi concluída. A causa da indisponibilidade da sessão não foi determinada. [NEXO-005](#nexo-005--proxy-e-publicação-alternativa) permanece aberto quanto à causa raiz do problema de rede. O clone bem-sucedido é evidência da operação naquela sessão.
+
+## Fundação da persistência local da 02.7-A
+
+### Implementação, revisão e publicação
+
+- **Planejamento e implementação local.** H01–H05, S01–S10 e I01–I10 autorizaram esta etapa após a aprovação de C01–C10. A implementação inicial adotou IndexedDB nativo, revisões e gravação transacional para prévias de parcelamento, acompanhados de testes de contrato e de integração em navegador. [Arquitetura implementada](ARQUITETURA.md#persistência-das-prévias-na-027-a)
+- **Auditoria inicial e Q01–Q05.** R01 corrigiu a inferência de `schemaVersion` como `number` com tipagem explícita de `PersistedInstallmentPreview`, preservando o literal 1 e o fluxo transacional. R02 separou a cópia de comparação da entregue ao adaptador e passou a rejeitar respostas divergentes nos campos `totalCents`, `count` e `firstDueDate`. As alterações trataram fragilidades reproduzidas em teste fictício. A resposta divergente pode ser detectada após a confirmação e não provoca rollback compensatório.
+- **Validação local e revisão independente.** Node 24.22.3 aprovou 47 testes da V2 e 17 legados em executor alternativo. A verificação focal passou em TypeScript 7.0.2 e 5.8.3. A revisão confirmou a reprodução de TS2345 na versão original, quatro testes de divergência que falhavam no fluxo anterior e a equivalência byte a byte das duas reaplicações de patch. No Cloud, a integração em Chromium ficou bloqueada antes do CDP pela configuração do sandbox SUID. A validação real foi executada posteriormente pelo CI hospedado.
+- **Publicação e integração.** S01–S06 autorizaram o commit e a publicação da correção para validação oficial. O PR #14 publicou oito arquivos, +1.000/−6. A causa do atraso inicial entre a abertura do PR, o registro da execução e a atualização de seu estado global não foi determinada. T01–T05 autorizaram o merge funcional após o CI e a revisão independente. U01–U06 autorizaram esta preparação documental local após a revisão independente pós-merge.
+
+| Material revisado | SHA-256 |
+|---|---|
+| `NEXO_02_7_A_REVISAO_CORRIGIDA.zip`, 32.538 bytes, 14 entradas | `4ce2d7435cc6db42fce054843945f6f4f5f9dba3df6a885d4f3b75c39d712be1` |
+| Patch complementar, 3 arquivos, +91/−8 | `5e2e732020c1bac10be2131719c3d8049023df96a0677159f1c11345f5fa34da` |
+| Patch cumulativo, 8 arquivos, +1.000/−6 | `77ae2174e06083fc57516fd3f31e78d50fac4a53a20067be83876d9ad30f7332` |
+
+### Integração funcional do PR nº 14
+
+O [PR #14](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/14) foi integrado a `modernizacao/nexo-v2` em 02/12/2026 às 15h34min39s, horário de Brasília. Os oito blobs corresponderam ao escopo revisado. A base, a branch de origem e a árvore do merge foram conferidas pelo GitHub. A `main` e a branch de origem foram preservadas.
+
+| Referência | SHA |
+|---|---|
+| Commit local | `54be887c76a1187d62804b0c74b6eec7a2df3235` |
+| Primeiro pai, base oficial | `6d47eb17351d9a2e8f2c4afb132c667d41697a3a` |
+| Segundo pai, HEAD remoto aprovado | `56fa4990bdd258ebbbc9f0092ec5e1f122bc4aea` |
+| Merge temporário testado | `f6848e17d121a1bbb9c70905aa2595191df8a216` |
+| Merge definitivo | `d720703e941dcd765020cc9946c1c9b62cf3bb5f` |
+| Árvore comum ao HEAD aprovado e aos dois merges | `cdbc91eae7308c81aea9045911df2630fa1e30ba` |
+
+### Validação oficial da 02.7-A
+
+A [execução 46938792758](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46938792758), tentativa 1, [job 143667392732](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46938792758/job/143667392732), concluiu com sucesso. Duração do job de 30 segundos. O runner usou Ubuntu 24.04.5, Node 24.22.3, Bun 1.4.0, TypeScript 7.0.2, Vite 8.3.7 e Chrome 158.0.8127.88.
+
+- 30/30 etapas aprovadas, sem etapas ignoradas. Instalação congelada, TypeScript integral, os 16 caminhos obrigatórios, dois builds isolados, seis cenários visuais, coexistência, independência operacional, limpeza, lockfile e assets Android passaram.
+- Os 64 testes permanentes foram 17 legados via `tsx`, 8 estruturais, 27 do núcleo financeiro e 12 do contrato de persistência. Os 18 cenários de IndexedDB abaixo foram executados em navegador e contabilizados separadamente.
+- Avisos não bloqueantes envolveram Actions que ainda têm Node 20 como alvo, depreciação de `punycode`, uso experimental de `stripTypeScriptTypes` e compatibilidade futura de `__dirname` com o carregador nativo do Vite. A validação da árvore integrada se apoia na execução existente e na identidade da árvore; não houve reexecução manual.
+
+| Nº | Cenário aprovado | Evidência registrada |
+|---:|---|---|
+| 1 | Registro inexistente | `missing` confirmou ausência para contexto novo. |
+| 2 | Primeira gravação e leitura | `createRead` reproduziu a prévia na revisão 1 e conferiu os campos persistidos. |
+| 3 | Atualização com incremento | `update` confirmou revisão 2 e releitura do registro gravado. |
+| 4 | Conflito de criação | `creationConflict` rejeitou segunda criação e preservou a revisão 2. |
+| 5 | Concorrência entre abas | `concorrência` registrou transações sobrepostas. Uma aba gravou a revisão 3 e a outra recebeu conflito. |
+| 6 | Isolamento A/B | `isolation` conferiu registros separados e preservação do estado após mutação de uma cópia retornada. |
+| 7 | Proprietário incompatível | `ownerMismatch` rejeitou a resposta antes de acessar sua entrada. |
+| 8 | Valor, data, versão e revisão inválidos | `invalidRecords` rejeitou leitura e substituição dos registros de teste incompatíveis. |
+| 9 | Limite seguro da revisão | `revisionLimit` rejeitou o incremento e preservou o registro. |
+| 10 | Cancelamento após `put` | `transactionalAbort` registrou `put: success` e `transaction: abort` por indução. |
+| 11 | Preservação após cancelamento | A releitura no mesmo cenário confirmou a revisão anterior, 3. |
+| 12 | Confirmação após conclusão | `confirmOnlyOnComplete` registrou `complete → resolved` e a solicitação `strict`. |
+| 13 | Encerramento e reabertura | `reopened` recuperou A e B em outro processo Chrome com o mesmo perfil e origem. |
+| 14 | Indisponibilidade | `unavailable` confirmou o erro explícito com indisponibilidade induzida. |
+| 15 | Quota | `quota` confirmou erro de quota induzido e registro anterior preservado. |
+| 16 | Abertura bloqueada e mudança de versão | `blockedAndVersionChange` registrou `blocked`, `versionchange` e `abort` com a versão solicitada por indução. O roteiro também preservou os dados diante de versão ou esquema incompatível. |
+| 17 | Encerramento e limpeza | Conexões fechadas, dois processos encerrados via `Browser.close` com código 0 e perfil temporário removido, sem erros na limpeza. |
+| 18 | Preservação do armazenamento legado | `legacyPreserved` conferiu sentinelas fictícias na origem separada. O teste de coexistência também passou. |
+
+O [artefato 15638741330](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/46938792758/artifacts/15638741330) contém 18 arquivos, com 220.316 bytes antes da compactação e 160.905 bytes compactados. O GitHub informa SHA-256 `97f5e48a71ab46ec080a422df119bedbba1b8a208cb32874e17ea763f7373d00` e expiração em 05/12/2026 às 15h21min03s, horário de Brasília. O proprietário confirmou preservação permanente e custo adicional de R$ 0,00 em 02/12/2026. A conferência desta rodada abrangeu metadados e logs.
+
+### Critérios e limites da 02.7-A
+
+| Critério | Estado e evidência |
+|---|---|
+| P01 — Isolamento do legado | Aprovado. Origens distintas e sentinelas preservadas. |
+| P02 — Contrato assíncrono | Aprovado. Testes locais e 12/12 casos no CI oficial. |
+| P03 — Confirmação transacional | Aprovado. Resolução após `complete`. |
+| P04 — Preservação do estado anterior | Aprovado. Cancelamento após `put` preservou a revisão 3. |
+| P05 — Versionamento | Aprovado. Esquema, versão e ciclo de vida da abertura validados. |
+| P06 — Revisões e concorrência | Aprovado. Incrementos, conflitos concorrentes e limite seguro validados. |
+| P07 — Isolamento por contexto | Aprovado para os registros locais dos contextos fictícios A/B. |
+| P08 — Validação de dados | Aprovado. Testes de registros inválidos e de respostas divergentes. |
+| P09 — Distinção de erros | Aprovado nos erros do contrato e eventos previstos no roteiro. |
+| P10 — Persistência após reabertura | Aprovado com outro processo Chrome no mesmo perfil e origem. |
+| P11 — Quota e indisponibilidade | Aprovado por indução controlada. |
+| P12 — Regressões e coexistência | Aprovado. Tipos, 64 testes, builds e navegador. |
+| P13 — Encerramento | Parcial. Implementação, CI, integração funcional e revisão independente pós-merge concluídos. A integração autorizada e a revisão final desta consolidação completam o critério. |
+
+O escopo validado cobre prévias e dados fictícios. O isolamento por contexto não fornece autenticação nem autorização de contas. A durabilidade `strict` solicitada não garante recuperação após perda de dados. Permanecem sem validação, neste marco, aplicativos em Android e dispositivos físicos, reabertura offline da aplicação, migração de dados reais e recuperação por backup. A 02.7-B fica responsável pelo backup JSON versionado e pela restauração segura. A 02.3 permanece sem início e exige planejamento e autorização próprios.
