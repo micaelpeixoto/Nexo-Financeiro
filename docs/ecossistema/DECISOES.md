@@ -82,6 +82,14 @@
 - **D50 — Contratos e isolamento defensivo.** Usar funções puras compartilháveis, contratos explícitos e adaptadores proporcionais aos consumidores reais. Validar a titularidade antes de acessar ou processar os dados retornados. Distinguir ausência, resposta incompatível, valores inválidos e falha do adaptador. Isolar contextos fictícios e evitar compartilhamento indevido de estado mutável. O adaptador em memória é experimental e fica restrito a essa prova de contrato. Persistência real, autenticação e autorização de produção ficam para etapas próprias.
 - **D51 — Encerramento da 02.2.** Exigir implementação aprovada, revisão independente, CI oficial aprovado, integração funcional autorizada e integração e revisão final da consolidação documental. Preservar os três bundles existentes, sem gerar um quarto nesta rodada. A 02.7-A exige planejamento e autorização próprios. [Estado e critérios de saída](PLANO_MODERNIZACAO.md#022--núcleo-financeiro-e-operações-monetárias)
 
+## Fundação da persistência local
+
+- **D52 — Persistência local.** Adotar IndexedDB como base da persistência local da V2, com banco `nexo-v2`, versão inicial 1 e armazenamento independente do legado. A implementação atual usa o object store `installment-previews`, com chave `ownerId`, e se limita às prévias de parcelamento.
+- **D53 — Integridade transacional.** Confirmar gravações somente após a conclusão da transação. Usar revisões inteiras seguras para detectar conflitos e impedir sobrescritas concorrentes. Solicitar durabilidade `strict` quando suportada, preservando a alternativa de compatibilidade implementada. A solicitação não garante durabilidade absoluta.
+- **D54 — Validação defensiva.** Validar titularidade, versão, revisão, entrada e resposta do adaptador. Rejeitar registros incompatíveis sem substituição destrutiva. Uma divergência detectada na resposta após a gravação não implica cancelamento da transação já concluída. Não executar rollback compensatório automático.
+- **D55 — Escopo das evidências.** Reconhecer os testes reais de IndexedDB com dados fictícios. O isolamento por contexto tem escopo distinto de autenticação e autorização reais. Registrar quota e indisponibilidade induzidas e as limitações de durabilidade, validação em dispositivos físicos e Android, reabertura offline da aplicação e recuperação de dados.
+- **D56 — Encerramento da 02.7-A.** Exigir implementação aprovada, CI oficial, integração funcional autorizada, revisão independente pós-merge, integração documental autorizada e revisão final. Preservar os três bundles existentes, sem gerar outro nesta rodada. A 02.3 exige planejamento e autorização próprios. [Estado e critérios de saída](PLANO_MODERNIZACAO.md#027--persistência-local-e-backup)
+
 ## Questões para revisão
 
 - **P01 — Hub e Compras.** Manter em avaliação até existir uma necessidade demonstrada. A arquitetura de app único foi decidida em D18.
