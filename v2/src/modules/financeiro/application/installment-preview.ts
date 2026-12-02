@@ -40,7 +40,7 @@ export function validatePreviewInput(input: InstallmentPreviewInput): Installmen
   return {totalCents, count, firstDueDate};
 }
 
-function calculatePreview(input: InstallmentPreviewInput): PreviewInstallment[] {
+export function calculatePreview(input: InstallmentPreviewInput): PreviewInstallment[] {
   return splitInstallments(input.totalCents, input.count).map((amountCents, index) => ({
     amountCents,
     dueDate: monthlyDueDate(input.firstDueDate, index),

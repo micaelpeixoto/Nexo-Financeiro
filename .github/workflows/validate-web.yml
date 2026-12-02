@@ -142,6 +142,57 @@ jobs:
           echo 'present=true' >> "$GITHUB_OUTPUT"
           echo "paths=${paths[*]}" >> "$GITHUB_OUTPUT"
 
+      - name: Identificar estado da persistência da 02.7-A
+        id: persistence
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          FOUNDATION_PRESENT: ${{ steps.v2.outputs.present }}
+          FINANCE_CORE_PRESENT: ${{ steps.finance-core.outputs.present }}
+        run: |
+          set -euo pipefail
+          paths=(
+            v2/src/modules/financeiro/application/persistent-installment-preview.ts
+            v2/src/modules/financeiro/application/persistent-installment-preview.test.ts
+            v2/src/modules/financeiro/infrastructure/indexeddb-installment-previews.ts
+            .github/scripts/nexo-persistence.mjs
+            .github/scripts/nexo-persistence-fixture.mjs
+          )
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "${BASE_SHA}^{commit}"
+          base_entries="$(git ls-tree "${BASE_SHA}^{tree}" -- "${paths[@]}")"
+          tested_entries="$(git ls-tree HEAD -- "${paths[@]}")"
+          if [[ -z "$base_entries" && -z "$tested_entries" ]]; then
+            for path in "${paths[@]}"; do
+              if [[ -e "$path" || -L "$path" ]]; then
+                echo "Arquivo da 02.7-A fora da árvore testada: $path" >&2
+                exit 1
+              fi
+            done
+            echo 'Persistência ausente nas duas árvores. A validação da 02.7-A não se aplica.'
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$FOUNDATION_PRESENT" != true || "$FINANCE_CORE_PRESENT" != true ]]; then
+            echo 'A 02.7-A requer a fundação V2 e o núcleo financeiro completos.' >&2
+            exit 1
+          fi
+          for path in "${paths[@]}"; do
+            entry="$(git ls-tree HEAD -- "$path")"
+            if [[ ! "$entry" =~ ^100(644|755)\ blob\  || ! -f "$path" || -L "$path" ]]; then
+              echo "Arquivo da 02.7-A ausente ou inválido: $path" >&2
+              exit 1
+            fi
+            if [[ -n "$base_entries" ]]; then
+              base_entry="$(git ls-tree "${BASE_SHA}^{tree}" -- "$path")"
+              if [[ ! "$base_entry" =~ ^100(644|755)\ blob\  ]]; then
+                echo "Arquivo da 02.7-A ausente ou inválido na base: $path" >&2
+                exit 1
+              fi
+            fi
+          done
+          echo 'present=true' >> "$GITHUB_OUTPUT"
+          echo "paths=${paths[*]:0:3}" >> "$GITHUB_OUTPUT"
+
       - name: Configurar Node.js
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
         with:
@@ -182,12 +233,17 @@ jobs:
             v2/src/shared/dates/civil-date.test.ts \
             v2/src/modules/financeiro/application/installment-preview.test.ts
 
+      - name: Executar os testes de contrato da 02.7-A
+        if: ${{ !cancelled() && steps.persistence.outputs.present == 'true' && steps.install.outcome == 'success' }}
+        run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/persistent-installment-preview.test.ts
+
       - name: Conferir arquivos obrigatórios no escopo do TypeScript
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outcome == 'success' && steps.contracts.outcome == 'success' && steps.finance-core.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outcome == 'success' && steps.contracts.outcome == 'success' && steps.finance-core.outcome == 'success' && steps.persistence.outcome == 'success' }}
         env:
           FOUNDATION_PRESENT: ${{ steps.v2.outputs.present }}
           CONTRACTS_PRESENT: ${{ steps.contracts.outputs.present }}
           FINANCE_CORE_PATHS: ${{ steps.finance-core.outputs.paths }}
+          PERSISTENCE_TS_PATHS: ${{ steps.persistence.outputs.paths }}
         run: |
           set -euo pipefail
           listing="$(mktemp "$RUNNER_TEMP/nexo-ts-files.XXXXXX")"
@@ -208,6 +264,7 @@ jobs:
                   'v2/src/modules/financeiro/application/read-sample.test.ts',
               ]
           required += os.environ['FINANCE_CORE_PATHS'].split()
+          required += os.environ['PERSISTENCE_TS_PATHS'].split()
           listed = {os.path.abspath(line) for line in Path(sys.argv[1]).read_text().splitlines() if line}
           missing = [path for path in required if os.path.abspath(path) not in listed]
           if missing:
@@ -299,6 +356,19 @@ jobs:
           browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           timeout --kill-after=20s 190s node .github/scripts/nexo-coexistence.mjs \
             "$browser" "$NEXO_EVIDENCE/coexistencia" "$RUNNER_TEMP" 2>&1 | tee "$NEXO_EVIDENCE/coexistencia/execucao.log"
+
+      - name: Validar persistência local real da 02.7-A
+        if: ${{ !cancelled() && steps.persistence.outputs.present == 'true' && steps.evidence.outcome == 'success' }}
+        timeout-minutes: 4
+        env:
+          NEXO_EVIDENCE: ${{ steps.evidence.outputs.root }}
+        run: |
+          set -euo pipefail
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          evidence="$NEXO_EVIDENCE/persistencia"
+          mkdir "$evidence"
+          timeout --kill-after=20s 190s node .github/scripts/nexo-persistence.mjs \
+            "$browser" "$evidence" "$RUNNER_TEMP" 2>&1 | tee "$evidence/execucao.log"
 
       - name: Conferir tamanho conjunto das evidências
         id: browser-evidence
