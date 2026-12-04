@@ -1,3 +1,4 @@
+import {assertWalletStorage, instrumentWalletStorage} from './nexo-wallet-probe.mjs';
 import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
 import {createServer} from 'node:net';
@@ -399,22 +400,7 @@ export function connect(chrome, shutdown) {
   return {send, errors, network, requestClose};
 }
 
-// The app executes in the default world; test writes execute in a CDP isolated world.
-function instrument() {
-  const accesses = [];
-  Object.defineProperty(window, '__nexoCoexistenceAccesses', {value: accesses});
-  for (const name of ['localStorage', 'sessionStorage', 'indexedDB', 'caches']) {
-    let owner = window;
-    while (owner && !Object.hasOwn(owner, name)) owner = Object.getPrototypeOf(owner);
-    const descriptor = owner && Object.getOwnPropertyDescriptor(owner, name);
-    if (!descriptor?.get || (owner === window && !descriptor.configurable)) throw new Error('API sem instrumentação: ' + name);
-    Object.defineProperty(window, name, {...descriptor, get() {
-      accesses.push(name);
-      return descriptor.get.call(this);
-    }});
-  }
-}
-
+// Test markers use a CDP isolated world independent of the wallet probe.
 async function data({key, value}) {
   const db = await new Promise((resolve, reject) => {
     const request = indexedDB.open(key, 1);
@@ -566,7 +552,7 @@ async function run(browser, evidence, temp) {
       await call('Network.setCacheDisabled', {cacheDisabled: true});
       await call('Network.setBypassServiceWorker', {bypass: true});
       if (role === 'v2') {
-        await call('Page.addScriptToEvaluateOnNewDocument', {source: `(${instrument})()`});
+        await call('Page.addScriptToEvaluateOnNewDocument', {source: `(${instrumentWalletStorage})()`});
       }
       async function evaluate(expression, contextId, deadline) {
         const result = await call('Runtime.evaluate', {expression, contextId, awaitPromise: true, returnByValue: true, timeout: 8_000}, deadline);
@@ -597,7 +583,9 @@ async function run(browser, evidence, temp) {
           return eventually(`montagem React de ${role}`, async deadline => {
             const {frameTree: {frame}} = await call('Page.getFrameTree', {}, deadline);
             if (frame.url !== url || !isNewDocument(frame)) return false;
-            const ready = await evaluate(`location.href === ${JSON.stringify(url)} && Boolean(document.querySelector(${JSON.stringify(marker)}))`, undefined, deadline);
+            const ready = await evaluate(`location.href === ${JSON.stringify(url)} &&
+              Boolean(document.querySelector(${JSON.stringify(marker)})) &&
+              (${JSON.stringify(role)} === 'legacy' || document.querySelector('[data-testid="wallet-balance"]')?.textContent.trim().startsWith('R$ '))`, undefined, deadline);
             return ready && frame;
           }, deadline - performance.now(), shutdown.signal, navigationTransition);
         },
@@ -611,7 +599,9 @@ async function run(browser, evidence, temp) {
         async healthy() {
           assert.deepEqual(errorsHere, [], `Exceções JavaScript em ${role}`);
           if (role === 'v2') {
-            assert.deepEqual(await evaluate('window.__nexoCoexistenceAccesses'), [], 'Acessos de armazenamento pela V2');
+            const accesses = await evaluate('window.__nexoWalletStorage');
+            assertWalletStorage(accesses);
+            return accesses;
           }
         },
       };
@@ -666,8 +656,8 @@ async function run(browser, evidence, temp) {
     assert.deepEqual(await legacy.data(legacyFrame.id, key), expected('ficticio-legado'));
     assert.deepEqual(await v2.data(v2Frame.id, key), expected('ficticio-v2'));
     await legacy.healthy();
-    await v2.healthy();
-    await checkpoint(stage, 'aprovado', {localStorage: 'isolado', indexedDB: 'isolado', afterReload: true, v2AppAccesses: []});
+    const v2AppAccesses = await v2.healthy();
+    await checkpoint(stage, 'aprovado', {localStorage: 'isolado', indexedDB: 'isolado', afterReload: true, v2AppAccesses});
 
     stage = 'independência operacional';
     for (const [stopped, running, active] of [['legacy', 'v2', v2], ['v2', 'legacy', legacy]]) {

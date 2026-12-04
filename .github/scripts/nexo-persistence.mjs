@@ -16,6 +16,10 @@ const finance = 'v2/src/modules/financeiro';
 const sources = [
   '.github/scripts/nexo-persistence-fixture.mjs',
   `${finance}/infrastructure/indexeddb-installment-previews.ts`,
+  `${finance}/infrastructure/nexo-database.ts`,
+  `${finance}/infrastructure/indexeddb-wallets.ts`,
+  `${finance}/application/wallet-store.ts`,
+  `${finance}/domain/wallet.ts`,
   `${finance}/application/persistent-installment-preview.ts`,
   `${finance}/application/installment-preview.ts`,
   'v2/src/shared/money/money.ts',
@@ -138,6 +142,22 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
   for (const name of ['isolation', 'ownerMismatch', 'invalidRecords', 'revisionLimit', 'transactionalAbort',
     'confirmOnlyOnComplete']) await verify(name, a);
 
+  for (const name of ['migrateWalletSchema', 'migrateWalletFromV2', 'invalidWalletMigration', 'connectWallet', 'seedWallet']) await verify(name, a);
+  await verify('conexão carteira B', b, 'connectWallet');
+  stage = 'concorrência entre abas da carteira';
+  const walletChannel = randomUUID();
+  const walletRace = await Promise.all([a('race', {role: 'a', channelName: walletChannel, wallet: true}),
+    b('race', {role: 'b', channelName: walletChannel, wallet: true})]);
+  for (const result of walletRace) assert.equal(result.status, 'aprovado', result.error);
+  report.stages[stage] = {status: 'aprovado', results: walletRace};
+  await verify('stageCrossTabAttempt', a);
+  await verify('confirmCrossTabAttempt', b);
+  await verify('dismissCrossTabAttempt', a);
+  await verify('walletAbort', a);
+  await verify('prepareWalletRecovery', a);
+  await verify('fechamento carteira A', a, 'closeWallet');
+  await verify('fechamento carteira B', b, 'closeWallet');
+
   await verify('encerramento da conexão A', a, 'close');
   await verify('encerramento da conexão B', b, 'close');
   stage = 'encerramento antes da reabertura';
@@ -149,6 +169,9 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
   assert.notEqual(second.chrome.child.pid, first.chrome.child.pid);
   const reopened = await page(second.send, v2Origin);
   await verify('nova conexão', reopened, 'connect');
+  for (const name of ['connectWallet', 'walletReopened', 'recoverWalletAttempt', 'walletRecoveryConflict', 'closeWallet']) {
+    await verify(name, reopened);
+  }
   for (const name of ['reopened', 'unavailable', 'quota', 'blockedAndVersionChange']) await verify(name, reopened);
   stage = 'preservação do legado';
   await verify('legacyPreserved', await page(second.send, legacyOrigin));

@@ -1,63 +1,59 @@
+import {useEffect, useRef, useState} from 'react';
 import {LayoutDashboard, Menu, PieChart, Plus, Receipt, Target} from 'lucide-react';
+import {openIndexedDbWallets} from '../modules/financeiro/infrastructure/indexeddb-wallets';
+import {WalletPanel, type WalletScreen} from '../modules/financeiro/presentation/WalletPanel';
 
-const navigation = [
-  {label: 'Início', icon: LayoutDashboard, current: true},
-  {label: 'Extrato', icon: Receipt},
-  {label: 'Adicionar lançamento', icon: Plus, add: true},
+const navigation: {label: string; icon: typeof Plus; screen?: WalletScreen; add?: boolean; description?: string}[] = [
+  {label: 'Início', icon: LayoutDashboard, screen: 'inicio'},
+  {label: 'Extrato', icon: Receipt, screen: 'extrato'},
+  {label: 'Adicionar lançamento', icon: Plus, add: true, screen: 'novo'},
   {label: 'Orçamento', icon: PieChart},
   {label: 'Metas', icon: Target, description: 'Reserva e Metas'},
   {label: 'Mais', icon: Menu},
 ];
 
 export function Foundation() {
-  return (
-    <>
-      <header className="shell-header">
-        <div className="shell-width flex items-center gap-3">
-          <span className="brand-mark" aria-hidden="true">N</span>
-          <span className="text-sm font-extrabold">Nexo Financeiro</span>
-        </div>
-      </header>
+  const [screen, setScreen] = useState<WalletScreen>('inicio');
+  const main = useRef<HTMLElement>(null);
+  const shouldFocus = useRef(false);
+  function navigate(destination: WalletScreen) {
+    if (destination === screen) return;
+    shouldFocus.current = true;
+    setScreen(destination);
+  }
+  useEffect(() => {
+    if (!shouldFocus.current) return;
+    shouldFocus.current = false;
+    main.current?.querySelector<HTMLElement>('h2[tabindex="-1"]')?.focus();
+  }, [screen]);
 
-      <main id="inicio" className="shell-width foundation">
-        <section className="foundation-card" aria-labelledby="foundation-title">
-          <p className="environment-label">Ambiente de desenvolvimento</p>
-          <h1 id="foundation-title" className="text-3xl font-extrabold tracking-tight">
-            Fundação do Nexo V2
-          </h1>
-          <p className="foundation-description">
-            As áreas financeiras estão indisponíveis nesta etapa.
-          </p>
-        </section>
-      </main>
+  return <>
+    <header className="shell-header">
+      <div className="shell-width flex items-center gap-3">
+        <span className="brand-mark" aria-hidden="true">N</span>
+        <span className="text-sm font-extrabold">Nexo Financeiro</span>
+      </div>
+    </header>
 
-      <footer className="shell-footer">
-        <nav aria-label="Navegação principal" className="shell-width grid grid-cols-6">
-          {navigation.map(({label, icon: Icon, current, add, description}) => {
-            if (current) {
-              return (
-                <a key={label} href="#inicio" className="nav-item nav-current" aria-current="page">
-                  <Icon size={21} aria-hidden="true" />
-                  <span>{label}</span>
-                </a>
-              );
-            }
+    <main id="inicio" ref={main} className="shell-width wallet">
+      <p className="environment-label">Ambiente de desenvolvimento</p>
+      <h1 id="foundation-title" className="text-3xl font-extrabold tracking-tight">Carteira pessoal</h1>
+      <WalletPanel screen={screen} openStore={openIndexedDbWallets} onNavigate={navigate} />
+    </main>
 
-            return (
-              <button
-                key={label}
-                type="button"
-                disabled
-                className={add ? 'nav-item nav-add' : 'nav-item'}
-                aria-label={(description ?? label) + ' — indisponível'}
-              >
-                <Icon size={add ? 25 : 21} aria-hidden="true" />
-                {!add && <span>{label}</span>}
-              </button>
-            );
-          })}
-        </nav>
-      </footer>
-    </>
-  );
+    <footer className="shell-footer">
+      <nav aria-label="Navegação principal" className="shell-width grid grid-cols-6">
+        {navigation.map(({label, icon: Icon, screen: destination, add, description}) => (
+          <button key={label} type="button" disabled={!destination}
+            onClick={() => { if (destination) navigate(destination); }}
+            aria-current={destination === screen ? 'page' : undefined}
+            className={`nav-item${add ? ' nav-add' : ''}${destination === screen ? ' nav-current' : ''}`}
+            aria-label={destination ? label : (description ?? label) + ' — indisponível'}>
+            <Icon size={add ? 25 : 21} aria-hidden="true" />
+            {!add && <span>{label}</span>}
+          </button>
+        ))}
+      </nav>
+    </footer>
+  </>;
 }
