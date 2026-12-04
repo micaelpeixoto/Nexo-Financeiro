@@ -271,6 +271,69 @@ O [artefato 15638741330](https://github.com/micaelpeixoto/Nexo-Financeiro/action
 | P10 — Persistência após reabertura | Aprovado com outro processo Chrome no mesmo perfil e origem. |
 | P11 — Quota e indisponibilidade | Aprovado por indução controlada. |
 | P12 — Regressões e coexistência | Aprovado. Tipos, 64 testes, builds e navegador. |
-| P13 — Encerramento | Parcial. Implementação, CI, integração funcional e revisão independente pós-merge concluídos. A integração autorizada e a revisão final desta consolidação completam o critério. |
+| P13 — Encerramento | Aprovado. A integração documental pelo PR #15 e a revisão final completaram o critério. |
 
-O escopo validado cobre prévias e dados fictícios. O isolamento por contexto não fornece autenticação nem autorização de contas. A durabilidade `strict` solicitada não garante recuperação após perda de dados. Permanecem sem validação, neste marco, aplicativos em Android e dispositivos físicos, reabertura offline da aplicação, migração de dados reais e recuperação por backup. A 02.7-B fica responsável pelo backup JSON versionado e pela restauração segura. A 02.3 permanece sem início e exige planejamento e autorização próprios.
+O escopo validado cobre prévias e dados fictícios. O isolamento por contexto não fornece autenticação nem autorização de contas. A durabilidade `strict` solicitada não garante recuperação após perda de dados. Permanecem sem validação, neste marco, aplicativos em Android e dispositivos físicos, reabertura offline da aplicação, migração de dados reais e recuperação por backup. A 02.7-B fica responsável pelo backup JSON versionado e pela restauração segura. A 02.7-A foi encerrada após a revisão final do [PR #15](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/15), integrado em `59c1bff0c100ce66cdfc64e9c042f153d8848bdd`. Esse merge serviu de base para a 02.3.
+
+## Carteira pessoal da 02.3
+
+### Implementação, correções e publicação
+
+| Marco | Evidência |
+|---|---|
+| Implementação original — Z01–Z05 e AA01–AA08 | Carteira, saldo inicial, lançamentos e baixas, reversões e IndexedDB v2 preservando as prévias. A revisão do Nikola confirmou os 14 blobs, a reaplicação e 58/58 testes da V2. |
+| R01 — BB01–BB06 | Aplicou a referência inclusiva do saldo inicial, preservou a classificação temporal após a baixa e acrescentou a coleção de tentativas no IndexedDB v3. Reforçou a validação defensiva e a recuperação após recarga. A revisão local registrou 67 testes da V2 e 17 legados aprovados. |
+| R02 — CC01–CC04 | Identificou operação e vínculos validados antes da confirmação, tratou confirmação concorrente sem duplicidade, esclareceu o saldo inicial e acrescentou ao CI o detector da carteira, seis caminhos TypeScript, sua suíte e a conferência dos cenários nativos. Passaram 69 testes da V2 e 17 legados, TypeScript e dois builds locais. No Chrome gerenciado passaram 43 chamadas à fixture, com conexões, fechamentos e recarga, além da conferência da interface em 320, 360 e 390 px. |
+| Publicação — DD01–DD05 | Após revisão favorável do Nikola, a branch `feat/02-3-carteira-lancamentos` publicou a árvore R02 e abriu o [PR #16](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/16). O ZIP R02 tem SHA-256 `c63b2931c2e6f4b6dc0b87078f3c3d094e7ebdac91e535a41846bf6171636d40`. |
+| Integração — EE01–EE05 | Após revisão independente favorável do Nikola e autorização do proprietário, o GitHub integrou o PR #16 por merge convencional. A comparação pós-merge confirmou os 15 blobs, dois pais e identidade com a árvore do CI. |
+
+Nos ensaios locais, o Chromium do terminal abortou antes do CDP por configuração do auxiliar SUID. O Chrome gerenciado permitiu verificar IndexedDB real, recarga e concorrência entre abas. O CI oficial completou posteriormente os roteiros de coexistência, o reinício integral com o mesmo perfil e os seis cenários de largura e fontes. A alternativa operacional ao proxy de NEXO-005 permanece registrada no histórico. [Arquitetura integrada](ARQUITETURA.md#carteira-pessoal-implementada-na-023)
+
+### Integração funcional do PR nº 16
+
+| Referência | Valor |
+|---|---|
+| Merge definitivo | `31eb069129d2b4e1443547c639f7152606875770` |
+| Base anterior e primeiro pai | `59c1bff0c100ce66cdfc64e9c042f153d8848bdd` |
+| HEAD aprovado e segundo pai | `9aefccbb9814d021ea352c94739fbadeefbdb247` |
+| Merge temporário testado | `9527421bb9d9c051a8e9628bd9ac72f00f428499` |
+| Árvore aprovada, testada e integrada | `561d29ab3c323c1dbb077a1ed22689f9c8fab6ed` |
+| Data da integração em Brasília | 04/12/2026 às 09h22min44s |
+| Diff funcional | 15 arquivos, +1.697/−226 |
+| main preservada | `586c79d23eae66bdb9129f9427618bd9b70a7fdb` |
+
+Somente `modernizacao/nexo-v2` avançou. A branch de origem e as referências anteriores conservaram seus SHAs. Dependências, lockfile, assets Android e legado permaneceram intactos. [PR integrado](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/16) · [Merge definitivo](https://github.com/micaelpeixoto/Nexo-Financeiro/commit/31eb069129d2b4e1443547c639f7152606875770)
+
+### Validação oficial e evidências da 02.3
+
+A execução **47331508308**, tentativa **1**, job **145036031048**, concluiu **33/33 etapas**, sem etapas ignoradas. Essa contagem corrige as 32 etapas informadas no relatório inicial de publicação. Foram aprovados a instalação congelada, TypeScript integral e **22 caminhos obrigatórios**, **86/86 testes** (69 da V2 e 17 legados), dois builds isolados e seis cenários visuais em 320, 360 e 390 px com fontes permitidas e bloqueadas. [Execução](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47331508308) · [Job e logs](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47331508308/job/145036031048)
+
+Os **13/13 cenários nativos obrigatórios da carteira** cobriram migração dos esquemas anteriores, recusa de esquema incompatível, gravação, concorrência, aborto, tentativa persistida, recuperação e conflito. O Chrome reiniciou em outro processo com o mesmo perfil. A validação confirmou idempotência, preservação das prévias, coexistência e independência operacional do legado e da V2, integridade do lockfile e dos assets Android. Os processos encerraram com código zero e o perfil temporário foi removido.
+
+O [artefato 15839574227](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47331508308/artifacts/15839574227) contém 18 arquivos, com 285.366 bytes antes da compactação e 220.896 bytes compactados. O SHA-256 `1a0c479e45c8e50db04e48419900012488d2fb788b2d0649ba77592134df4fef` coincide com o da cópia conferida na publicação e na integração. O proprietário confirmou a preservação permanente do artefato e o custo adicional efetivo de **R$ 0,00**.
+
+### Critérios de saída da 02.3
+
+| Critério | Estado e evidência |
+|---|---|
+| L01 — Carteira e saldo inicial | Aprovado. Saldo inicial separado da receita, referência inclusiva e proteção contra sobreposição. |
+| L02 — Recebimentos e pilares | Aprovado. Salário, Extra e três pilares no domínio e na interface. |
+| L03 — Exatidão monetária | Aprovado. Projeção e reversões em centavos inteiros. |
+| L04 — Vencimento e data efetiva | Aprovado. Datas separadas no domínio, extrato e recuperação. |
+| L05 — Baixas e atrasos | Aprovado. Distinção entre antecipação, pontualidade e atraso. |
+| L06 — Desfazer baixa | Aprovado. Correção do efeito financeiro com preservação do original. |
+| L07 — Cancelamento | Aprovado. Pendência cancelada com registro preservado e sem novo efeito financeiro. |
+| L08 — Estornos e reembolsos | Aprovado. Vínculos, limites de reversão e ajuste entre meses exercitados. |
+| L09 — Idempotência | Aprovado. Repetição e descarte em outra aba preservam uma única movimentação. |
+| L10 — Persistência e concorrência | Aprovado. Migrações, transações, abortos, conflitos e reinício com o mesmo perfil. |
+| L11 — Preservação das prévias | Aprovado. Registros verificados após migração e reabertura. |
+| L12 — Conciliação | Aprovado. Saldo, extrato e efeitos das movimentações conciliados. |
+| L13 — Responsividade | Aprovado. Seis cenários oficiais e recuperação conferida nas três larguras. |
+| L14 — Regressões | Aprovado. 86 testes, TypeScript, builds, coexistência, lockfile e Android. |
+| L15 — Integração, CI, revisão e documentação | Parcial. Integração funcional e CI concluídos. A integração documental autorizada e a revisão independente final completam o critério. |
+
+As evidências cobrem o escopo experimental com dados fictícios. Autenticação, autorização real, sincronização, migração de dados reais, recuperação por backup, reabertura offline da aplicação e validação em dispositivos físicos e Android permanecem sem validação nesta entrega. O reinício com o mesmo perfil exercitou persistência do banco e recarga no cenário do CI. A 02.4 segue sem início. [Plano e estado](PLANO_MODERNIZACAO.md#023--carteira-lançamentos-baixas-e-estornos)
+
+### Preservação dos backups nesta consolidação
+
+Os bundles das fases 00 e 01 estavam disponíveis no ambiente. O terceiro bundle da fundação permanece preservado conforme confirmação anterior do proprietário, com geração, restauração e validação registradas na 02.1, e estava indisponível localmente nesta sessão. A conferência desta consolidação se limita aos dois arquivos acessíveis.
