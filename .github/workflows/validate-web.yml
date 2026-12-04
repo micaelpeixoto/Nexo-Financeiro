@@ -193,6 +193,42 @@ jobs:
           echo 'present=true' >> "$GITHUB_OUTPUT"
           echo "paths=${paths[*]:0:3}" >> "$GITHUB_OUTPUT"
 
+      - name: Identificar carteira da 02.3
+        id: wallet
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PERSISTENCE: ${{ steps.persistence.outputs.present }}
+        run: |
+          set -euo pipefail
+          finance=v2/src/modules/financeiro
+          paths=("$finance/domain/wallet.ts" "$finance/application/wallet-store.ts"
+                 "$finance/application/wallet-store.test.ts" "$finance/presentation/WalletPanel.tsx"
+                 "$finance/infrastructure/nexo-database.ts" "$finance/infrastructure/indexeddb-wallets.ts")
+          required=("${paths[@]}" .github/scripts/nexo-wallet-probe.mjs)
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "${BASE_SHA}^{commit}"
+          base_entries="$(git ls-tree "$BASE_SHA" -- "${required[@]}")"
+          head_entries="$(git ls-tree HEAD -- "${required[@]}")"
+          if [[ -z "$base_entries" && -z "$head_entries" ]]; then
+            for path in "${required[@]}"; do
+              [[ ! -e "$path" && ! -L "$path" ]] || { echo "Arquivo de carteira fora da árvore testada: $path" >&2; exit 1; }
+            done
+            echo '02.3 ausente na base e no PR.'
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$PERSISTENCE" == true ]] || { echo "A carteira requer a persistência da 02.7-A." >&2; exit 1; }
+          for path in "${required[@]}"; do
+            if [[ -n "$base_entries" ]]; then
+              base_entry="$(git ls-tree "$BASE_SHA" -- "$path")"
+              [[ "$base_entry" =~ ^100(644|755)\ blob\  ]] || { echo "Carteira incompleta na base: $path" >&2; exit 1; }
+            fi
+            entry="$(git ls-tree HEAD -- "$path")"
+            [[ "$entry" =~ ^100(644|755)\ blob\  && -f "$path" && ! -L "$path" ]] || { echo "Carteira incompleta: $path" >&2; exit 1; }
+          done
+          echo 'present=true' >> "$GITHUB_OUTPUT"
+          echo "paths=${paths[*]}" >> "$GITHUB_OUTPUT"
+
       - name: Configurar Node.js
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
         with:
@@ -237,12 +273,17 @@ jobs:
         if: ${{ !cancelled() && steps.persistence.outputs.present == 'true' && steps.install.outcome == 'success' }}
         run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/persistent-installment-preview.test.ts
 
+      - name: Executar os testes da carteira 02.3
+        if: ${{ !cancelled() && steps.wallet.outputs.present == 'true' && steps.install.outcome == 'success' }}
+        run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/wallet-store.test.ts
+
       - name: Conferir arquivos obrigatórios no escopo do TypeScript
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outcome == 'success' && steps.contracts.outcome == 'success' && steps.finance-core.outcome == 'success' && steps.persistence.outcome == 'success' }}
         env:
           FOUNDATION_PRESENT: ${{ steps.v2.outputs.present }}
           CONTRACTS_PRESENT: ${{ steps.contracts.outputs.present }}
           FINANCE_CORE_PATHS: ${{ steps.finance-core.outputs.paths }}
+          WALLET_TS_PATHS: ${{ steps.wallet.outputs.paths }}
           PERSISTENCE_TS_PATHS: ${{ steps.persistence.outputs.paths }}
         run: |
           set -euo pipefail
@@ -265,6 +306,7 @@ jobs:
               ]
           required += os.environ['FINANCE_CORE_PATHS'].split()
           required += os.environ['PERSISTENCE_TS_PATHS'].split()
+          required += os.environ['WALLET_TS_PATHS'].split()
           listed = {os.path.abspath(line) for line in Path(sys.argv[1]).read_text().splitlines() if line}
           missing = [path for path in required if os.path.abspath(path) not in listed]
           if missing:
@@ -369,6 +411,24 @@ jobs:
           mkdir "$evidence"
           timeout --kill-after=20s 190s node .github/scripts/nexo-persistence.mjs \
             "$browser" "$evidence" "$RUNNER_TEMP" 2>&1 | tee "$evidence/execucao.log"
+
+      - name: Conferir cenários nativos da carteira 02.3
+        if: ${{ success() && steps.wallet.outputs.present == 'true' }}
+        env:
+          EVIDENCE: ${{ steps.evidence.outputs.root }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          stages = json.loads((Path(os.environ['EVIDENCE']) / 'persistencia/persistencia.json').read_text())['stages']
+          required = ['migrateWalletSchema', 'migrateWalletFromV2', 'invalidWalletMigration', 'seedWallet',
+                      'concorrência entre abas da carteira', 'walletAbort', 'prepareWalletRecovery',
+                      'walletReopened', 'recoverWalletAttempt', 'walletRecoveryConflict',
+                      'stageCrossTabAttempt', 'confirmCrossTabAttempt', 'dismissCrossTabAttempt']
+          for name in required:
+              if stages.get(name, {}).get('status') != 'aprovado':
+                  raise SystemExit(f'Cenário obrigatório sem aprovação: {name}')
+          PYTHON
 
       - name: Conferir tamanho conjunto das evidências
         id: browser-evidence

@@ -1,3 +1,4 @@
+import {assertWalletStorage, instrumentWalletStorage} from './nexo-wallet-probe.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
@@ -60,7 +61,8 @@ const snapshot = `(() => {
     fonts: document.fonts.status,
     loadedJakartaFaces: [...document.fonts].filter(face =>
       face.family.replace(/['"]/g, '') === 'Plus Jakarta Sans' && face.status === 'loaded').length,
-    storageAccesses: window.__nexoStorageAccesses,
+    storageAccesses: window.__nexoWalletStorage,
+    balance: document.querySelector('[data-testid="wallet-balance"]')?.textContent.trim(),
   };
 })()`;
 
@@ -73,7 +75,7 @@ export async function waitForSnapshot(send, origin, result, now = Date.now, slee
     result.actual = actual;
     if (actual.domAvailable && actual.ready && actual.origin !== 'null') {
       assert.equal(actual.origin, origin, 'Origem inesperada no documento');
-      if (actual.heading && actual.development && actual.positions !== undefined && actual.fonts === 'loaded') {
+      if (actual.heading && actual.development && actual.positions !== undefined && actual.fonts === 'loaded' && actual.balance && actual.balance !== '—') {
         return actual;
       }
     }
@@ -236,23 +238,7 @@ async function main() {
     });
   }
 
-  const storageProbe = `(() => {
-  const accesses = [];
-  Object.defineProperty(window, '__nexoStorageAccesses', {value: accesses});
-  for (const name of ['localStorage', 'sessionStorage', 'indexedDB', 'caches']) {
-    let owner = window;
-    while (owner && !Object.hasOwn(owner, name)) owner = Object.getPrototypeOf(owner);
-    const descriptor = owner && Object.getOwnPropertyDescriptor(owner, name);
-    if (!descriptor?.get || (owner === window && !descriptor.configurable)) throw new Error('API sem instrumentação: ' + name);
-    Object.defineProperty(window, name, {
-      ...descriptor,
-      get() {
-        accesses.push(name);
-        return descriptor.get.call(this);
-      },
-    });
-  }
-})()`;
+  const storageProbe = `(${instrumentWalletStorage})()`;
 
   async function capture(send, screenshot, result) {
     const {data} = await send('Page.captureScreenshot', {format: 'png'});
@@ -286,15 +272,16 @@ async function main() {
       assert.equal(navigation.errorText, undefined, 'Falha de navegação');
       const actual = await waitForSnapshot(send, origin, result);
 
-      assert.equal(actual.heading, 'Fundação do Nexo V2');
+      assert.equal(actual.heading, 'Carteira pessoal');
       assert.equal(actual.development, 'Ambiente de desenvolvimento');
       assert.equal(actual.width, width);
       assert.equal(actual.height, 850);
       assert.ok(actual.scrollWidth <= width, 'Overflow horizontal');
       assert.equal(actual.positions, 6);
       assert.deepEqual(actual.active, ['Início']);
-      assert.equal(actual.disabled, 5);
-      assert.deepEqual(actual.storageAccesses, [], 'Acesso a API de armazenamento');
+      assert.equal(actual.disabled, 3);
+      assert.equal(actual.balance, 'R$ 0,00');
+      assertWalletStorage(actual.storageAccesses);
       if (blockFonts) {
         assert.ok(state.fontFailures.some(failure => failure.blockedReason === 'inspector'),
           'Bloqueio da fonte externa não observado');
