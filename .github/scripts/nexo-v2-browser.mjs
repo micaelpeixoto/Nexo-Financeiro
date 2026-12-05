@@ -57,6 +57,7 @@ const snapshot = `(() => {
     scrollWidth: Math.max(root.scrollWidth, body.scrollWidth),
     positions: nav?.children.length,
     active: [...active].map(item => item.textContent.trim()),
+    budgetEnabled: Boolean(nav?.querySelector('button[aria-label="Orçamento"]:enabled')),
     disabled: nav?.querySelectorAll('button:disabled').length,
     fonts: document.fonts.status,
     loadedJakartaFaces: [...document.fonts].filter(face =>
@@ -279,7 +280,8 @@ async function main() {
       assert.ok(actual.scrollWidth <= width, 'Overflow horizontal');
       assert.equal(actual.positions, 6);
       assert.deepEqual(actual.active, ['Início']);
-      assert.equal(actual.disabled, 3);
+      assert.equal(actual.disabled, 2);
+      assert.ok(actual.budgetEnabled, 'Orçamento deve estar habilitado');
       assert.equal(actual.balance, 'R$ 0,00');
       assertWalletStorage(actual.storageAccesses);
       if (blockFonts) {

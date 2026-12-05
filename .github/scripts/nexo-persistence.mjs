@@ -17,6 +17,9 @@ const sources = [
   '.github/scripts/nexo-persistence-fixture.mjs',
   `${finance}/infrastructure/indexeddb-installment-previews.ts`,
   `${finance}/infrastructure/nexo-database.ts`,
+  `${finance}/infrastructure/indexeddb-budgets.ts`,
+  `${finance}/application/budget-store.ts`,
+  `${finance}/domain/budget.ts`,
   `${finance}/infrastructure/indexeddb-wallets.ts`,
   `${finance}/application/wallet-store.ts`,
   `${finance}/domain/wallet.ts`,
@@ -154,6 +157,10 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
   await verify('confirmCrossTabAttempt', b);
   await verify('dismissCrossTabAttempt', a);
   await verify('walletAbort', a);
+  await verify('migrateBudgetFromV3', a);
+  await verify('prepareBudgetAttempt', a);
+  await verify('confirmBudgetFromOtherTab', b);
+  await verify('repeatBudgetAndAbort', a);
   await verify('prepareWalletRecovery', a);
   await verify('fechamento carteira A', a, 'closeWallet');
   await verify('fechamento carteira B', b, 'closeWallet');
@@ -169,6 +176,7 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
   assert.notEqual(second.chrome.child.pid, first.chrome.child.pid);
   const reopened = await page(second.send, v2Origin);
   await verify('nova conexão', reopened, 'connect');
+  await verify('recoverBudgetAfterRestart', reopened);
   for (const name of ['connectWallet', 'walletReopened', 'recoverWalletAttempt', 'walletRecoveryConflict', 'closeWallet']) {
     await verify(name, reopened);
   }

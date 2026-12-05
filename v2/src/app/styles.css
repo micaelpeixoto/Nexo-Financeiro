@@ -196,3 +196,16 @@
 .wallet-feedback { color: var(--nexo-texto-secundario); }
 
 .recovery-summary dd { min-width: 0; overflow-wrap: anywhere; }
+
+.budget-panel, .budget-pillars { display: grid; gap: 0.75rem; }
+.budget-panel h2, .budget-panel h3 { font-weight: 800; }
+.budget-figures dd, .budget-overdue { overflow-wrap: anywhere; }
+.budget-panel :is(input, select, button):focus-visible {
+  outline: 2px solid #ff9eaf;
+  outline-offset: 2px;
+}
+@media (min-width: 48rem) {
+  .budget-pillars { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.wallet-screens:not([hidden]) { display: grid; gap: 1rem; }

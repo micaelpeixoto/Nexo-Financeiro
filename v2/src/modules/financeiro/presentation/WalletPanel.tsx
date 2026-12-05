@@ -11,7 +11,7 @@ import {
 } from '../domain/wallet.ts';
 
 export type WalletScreen = 'inicio' | 'extrato' | 'novo';
-const context = {userId: 'carteira-ficticia-v2'};
+
 type Draft<T extends WalletOperation = WalletOperation> = T extends WalletOperation ? Omit<T, 'id'> : never;
 const operationLabels: Record<WalletOperation['kind'], string> = {
   opening: 'Saldo inicial', entry: 'Novo lançamento', settle: 'Baixa', cancel: 'Cancelamento', undo: 'Desfazer baixa', reverse: 'Reversão',
@@ -155,7 +155,8 @@ function EntryDetails({entry, history, today, locked, submit}: {
   </section>;
 }
 
-export function WalletPanel({screen, openStore, onNavigate}: {
+export function WalletPanel({screen, openStore, onNavigate, context}: {
+  context: import('../application/read-sample.ts').UserContext;
   screen: WalletScreen; openStore: () => Promise<WalletStore>; onNavigate: (screen: WalletScreen) => void;
 }) {
   const [record, setRecord] = useState<WalletRecord>();
@@ -194,7 +195,7 @@ export function WalletPanel({screen, openStore, onNavigate}: {
     }
     void load();
     return () => { active = false; store.current = undefined; connection?.close(); };
-  }, [openStore, generation]);
+  }, [context, openStore, generation]);
 
   function reconnect() {
     setLoaded(false);

@@ -1,6 +1,7 @@
 import {openIndexedDbInstallmentPreviews as openStore} from '/v2/src/modules/financeiro/infrastructure/indexeddb-installment-previews.ts';
 import {readPersistentInstallmentPreview, savePersistentInstallmentPreview} from '/v2/src/modules/financeiro/application/persistent-installment-preview.ts';
 
+import {openIndexedDbBudgets} from '/v2/src/modules/financeiro/infrastructure/indexeddb-budgets.ts';
 import {openIndexedDbWallets} from '/v2/src/modules/financeiro/infrastructure/indexeddb-wallets.ts';
 import {projectWallet} from '/v2/src/modules/financeiro/domain/wallet.ts';
 import {validateWalletConfirmation, walletAttemptStatus} from '/v2/src/modules/financeiro/application/wallet-store.ts';
@@ -70,7 +71,93 @@ const concurrentUser = {userId: 'ficticio-recuperacao-concorrente'};
 const concurrentAttempt = {ownerId: concurrentUser.userId, schemaVersion: 1, expectedRevision: 0,
   submittedOn: walletDate, operation: entry};
 
+const budgetOwner = {userId: 'ficticio-orcamento'};
+const budgetRequest = {id: 'ficticio-config', expectedRevision: 0, submittedOn: walletDate,
+  month: '2028-03', scope: 'following', plan: {mode: 'fixed', values: {Despesas: 100, Lazer: 200, 'Reserva e Metas': 300}}};
+const nextBudgetRequest = {...budgetRequest, id: 'ficticio-pendente', expectedRevision: 1};
+
 const cases = {
+  async migrateBudgetFromV3() {
+    const name = 'ficticio-orcamento-v3';
+    const tables = [records, 'wallets', 'wallet-attempts'];
+    const prior = await rawOpen(name, 3, db => tables.forEach(table => db.createObjectStore(table, {keyPath: 'ownerId'})));
+    prior.close();
+    const preview = {ownerId: A.userId, schemaVersion: 1, revision: 1, input};
+    const wallet = {ownerId: A.userId, schemaVersion: 1, revision: 2, operations: [entry, settlement]};
+    const attempt = {...recoveredRefund, expectedRevision: 2};
+    const samples = [preview, wallet, attempt];
+    for (const [index, table] of tables.entries()) await rawRecord('readwrite', store => store.put(samples[index]), name, table);
+    const budgets = await openIndexedDbBudgets({open: (_, version) => indexedDB.open(name, version)});
+    try {
+      equal((await budgets.find(A)).revision, 0, 'Orçamento inicial deve estar vazio');
+      const raw = await rawOpen(name);
+      try {
+        equal(raw.version, 4, 'Banco não avançou para v4');
+        equal([...raw.objectStoreNames].sort(), ['budgets', ...tables].sort(), 'Conjuntos migrados divergentes');
+      } finally { raw.close(); }
+      for (const [index, table] of tables.entries()) {
+        equal(await rawRecord('readonly', store => store.get(A.userId), name, table), samples[index], 'Dado anterior alterado no upgrade');
+      }
+    } finally { budgets.close(); }
+  },
+
+  async prepareBudgetAttempt() {
+    const budgets = await openIndexedDbBudgets();
+    try {
+      const result = await budgets.prepare(budgetOwner, budgetRequest);
+      equal(result.revision, 0, 'Preparação modificou histórico');
+      equal(result.pending, budgetRequest, 'Identidade da tentativa alterada');
+    } finally { budgets.close(); }
+  },
+
+  async confirmBudgetFromOtherTab() {
+    const budgets = await openIndexedDbBudgets();
+    try {
+      equal((await budgets.find(budgetOwner)).pending, budgetRequest, 'Tentativa ausente na segunda aba');
+      await rejects(budgets.prepare(budgetOwner, {...budgetRequest, id: 'ficticio-conflito-orcamento'}), 'conflict');
+      const result = await budgets.confirm(budgetOwner, budgetRequest, () => walletDate);
+      equal(result.changes, [budgetRequest], 'Segunda aba não confirmou operação');
+      equal(result.pending, undefined, 'Confirmação deveria limpar tentativa atomicamente');
+    } finally { budgets.close(); }
+  },
+
+  async repeatBudgetAndAbort() {
+    const budgets = await openIndexedDbBudgets();
+    try {
+      const saved = await budgets.confirm(budgetOwner, budgetRequest, () => walletDate);
+      equal(saved.revision, 1, 'Repetição duplicou o orçamento');
+      await rejects(budgets.confirm(budgetOwner, {...budgetRequest, scope: 'month'}, () => walletDate), 'conflict');
+      equal(await budgets.find(budgetOwner), saved, 'Conflito entre abas alterou o histórico');
+      const original = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        const request = original.apply(this, args);
+        if (this.name === 'budgets') request.addEventListener('success', () => this.transaction.abort());
+        return request;
+      };
+      try { await rejects(budgets.prepare(budgetOwner, nextBudgetRequest), 'storage-failure'); }
+      finally { IDBObjectStore.prototype.put = original; }
+      equal(await budgets.find(budgetOwner), saved, 'Aborto alterou configuração ou tentativa');
+      await budgets.prepare(budgetOwner, nextBudgetRequest);
+    } finally { budgets.close(); }
+  },
+
+  async recoverBudgetAfterRestart() {
+    const budgets = await openIndexedDbBudgets();
+    try {
+      const recovered = await budgets.find(budgetOwner);
+      equal(recovered.changes, [budgetRequest], 'Leitura de recuperação alterou histórico');
+      equal(recovered.pending, nextBudgetRequest, 'Tentativa ou ID se perdeu na reabertura');
+      await rejects(budgets.confirm(budgetOwner, nextBudgetRequest, () => '2028-04-01'), 'historical-confirmation');
+      equal(await budgets.find(budgetOwner), recovered, 'Virada do mês alterou tentativa ou histórico');
+      equal(await budgets.confirm(budgetOwner, budgetRequest, () => '2028-04-01'), recovered,
+        'Repetição histórica de operação confirmada afetou tentativa diferente');
+      const again = await budgets.confirm(budgetOwner, nextBudgetRequest, () => walletDate);
+      equal(again.changes, [budgetRequest, nextBudgetRequest], 'Recuperação não preservou o histórico');
+      equal(await budgets.confirm(budgetOwner, nextBudgetRequest, () => walletDate), again, 'Recuperação repetida duplicou a alteração');
+      equal((await budgets.find(B)).changes, [], 'Orçamento apareceu em outro contexto');
+    } finally { budgets.close(); }
+  },
+
   async stageCrossTabAttempt() {
     await wallets.prepare(concurrentUser, concurrentAttempt, walletDate);
   },
@@ -304,8 +391,8 @@ const cases = {
       equal(await previews.find(A), preview, 'Gravação da carteira alterou prévia');
       const db = await rawOpen(migration);
       try {
-        equal(db.version, 3, 'Versão após migração incorreta');
-        equal([...db.objectStoreNames].sort(), [records, 'wallet-attempts', 'wallets'], 'Coleções pós-migração incorretas');
+        equal(db.version, 4, 'Versão após migração incorreta');
+        equal([...db.objectStoreNames].sort(), ['budgets', records, 'wallet-attempts', 'wallets'], 'Coleções pós-migração incorretas');
       } finally { db.close(); }
     } finally { previews.close(); wallet.close(); }
   },
@@ -329,7 +416,7 @@ const cases = {
       equal(await current.recover(A), {record: wallet, attempt: undefined}, 'Migração v2 alterou a carteira');
       const raw = await rawOpen(name);
       try {
-        equal(raw.version, 3, 'Versão incorreta após migrar a versão 2');
+        equal(raw.version, 4, 'Versão incorreta após migrar a versão 2');
         check(raw.objectStoreNames.contains('wallet-attempts'), 'Store da tentativa não criado');
       } finally { raw.close(); }
     } finally { legacy.close(); current.close(); }
@@ -355,7 +442,7 @@ const cases = {
 
   async seedWallet() {
     const db = await rawOpen(database);
-    try { equal(db.version, 3, 'Instalação nova não abriu na versão 3'); }
+    try { equal(db.version, 4, 'Instalação nova não abriu na versão 4'); }
     finally { db.close(); }
     equal(await wallets.find(A), undefined, 'Carteira nova deveria estar ausente');
     await wallets.dispatch(A, entry, 0, walletDate);
@@ -461,7 +548,7 @@ const cases = {
       // Force a native version-upgrade request while a raw connection refuses
       // to close. The injected factory changes only the requested version.
       await rejects(openStore({open(name) {
-        blockedRequest = indexedDB.open(name, 4);
+        blockedRequest = indexedDB.open(name, 5);
         return blockedRequest;
       }}), 'blocked');
       await rejects(store.find(A), 'closed');
@@ -471,7 +558,7 @@ const cases = {
     } finally { guard.close(); }
     store = await openStore();
     equal((await store.find(A)).revision, 4, 'Upgrade bloqueado alterou os dados');
-    const newer = await rawOpen(database, 4);
+    const newer = await rawOpen(database, 5);
     newer.close();
     await rejects(store.find(A), 'closed');
     await rejects(openStore(), 'incompatible-version');

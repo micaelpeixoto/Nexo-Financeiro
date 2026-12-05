@@ -3,20 +3,25 @@ import {LayoutDashboard, Menu, PieChart, Plus, Receipt, Target} from 'lucide-rea
 import {openIndexedDbWallets} from '../modules/financeiro/infrastructure/indexeddb-wallets';
 import {WalletPanel, type WalletScreen} from '../modules/financeiro/presentation/WalletPanel';
 
-const navigation: {label: string; icon: typeof Plus; screen?: WalletScreen; add?: boolean; description?: string}[] = [
+import {openIndexedDbBudgets} from '../modules/financeiro/infrastructure/indexeddb-budgets';
+import {BudgetPanel, todayLocal} from '../modules/financeiro/presentation/BudgetPanel';
+
+type Screen = WalletScreen | 'orcamento';
+const context = {userId: 'carteira-ficticia-v2'};
+const navigation: {label: string; icon: typeof Plus; screen?: Screen; add?: boolean; description?: string}[] = [
   {label: 'Início', icon: LayoutDashboard, screen: 'inicio'},
   {label: 'Extrato', icon: Receipt, screen: 'extrato'},
   {label: 'Adicionar lançamento', icon: Plus, add: true, screen: 'novo'},
-  {label: 'Orçamento', icon: PieChart},
+  {label: 'Orçamento', icon: PieChart, screen: 'orcamento'},
   {label: 'Metas', icon: Target, description: 'Reserva e Metas'},
   {label: 'Mais', icon: Menu},
 ];
 
 export function Foundation() {
-  const [screen, setScreen] = useState<WalletScreen>('inicio');
+  const [screen, setScreen] = useState<Screen>('inicio');
   const main = useRef<HTMLElement>(null);
   const shouldFocus = useRef(false);
-  function navigate(destination: WalletScreen) {
+  function navigate(destination: Screen) {
     if (destination === screen) return;
     shouldFocus.current = true;
     setScreen(destination);
@@ -24,7 +29,7 @@ export function Foundation() {
   useEffect(() => {
     if (!shouldFocus.current) return;
     shouldFocus.current = false;
-    main.current?.querySelector<HTMLElement>('h2[tabindex="-1"]')?.focus();
+    main.current?.querySelector<HTMLElement>('[data-current-screen] h2[tabindex="-1"]')?.focus();
   }, [screen]);
 
   return <>
@@ -37,8 +42,14 @@ export function Foundation() {
 
     <main id="inicio" ref={main} className="shell-width wallet">
       <p className="environment-label">Ambiente de desenvolvimento</p>
-      <h1 id="foundation-title" className="text-3xl font-extrabold tracking-tight">Carteira pessoal</h1>
-      <WalletPanel screen={screen} openStore={openIndexedDbWallets} onNavigate={navigate} />
+      <h1 id="foundation-title" className="text-3xl font-extrabold tracking-tight">{screen === 'orcamento' ? 'Orçamento' : 'Carteira pessoal'}</h1>
+      <div className="wallet-screens" hidden={screen === 'orcamento'} data-current-screen={screen !== 'orcamento' ? '' : undefined}>
+        <WalletPanel screen={screen === 'orcamento' ? 'inicio' : screen} context={context}
+          openStore={openIndexedDbWallets} onNavigate={navigate} />
+      </div>
+      {screen === 'orcamento' && <div data-current-screen>
+        <BudgetPanel context={context} getToday={todayLocal} openStore={openIndexedDbBudgets} openWallets={openIndexedDbWallets} />
+      </div>}
     </main>
 
     <footer className="shell-footer">
