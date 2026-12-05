@@ -330,10 +330,46 @@ O [artefato 15839574227](https://github.com/micaelpeixoto/Nexo-Financeiro/action
 | L12 — Conciliação | Aprovado. Saldo, extrato e efeitos das movimentações conciliados. |
 | L13 — Responsividade | Aprovado. Seis cenários oficiais e recuperação conferida nas três larguras. |
 | L14 — Regressões | Aprovado. 86 testes, TypeScript, builds, coexistência, lockfile e Android. |
-| L15 — Integração, CI, revisão e documentação | Parcial. Integração funcional e CI concluídos. A integração documental autorizada e a revisão independente final completam o critério. |
+| L15 — Integração, CI, revisão e documentação | Aprovado. Integração documental pelo PR #17 e revisão independente final concluídas. |
 
-As evidências cobrem o escopo experimental com dados fictícios. Autenticação, autorização real, sincronização, migração de dados reais, recuperação por backup, reabertura offline da aplicação e validação em dispositivos físicos e Android permanecem sem validação nesta entrega. O reinício com o mesmo perfil exercitou persistência do banco e recarga no cenário do CI. A 02.4 segue sem início. [Plano e estado](PLANO_MODERNIZACAO.md#023--carteira-lançamentos-baixas-e-estornos)
+As evidências cobrem o escopo experimental com dados fictícios. Autenticação, autorização real, sincronização, migração de dados reais, recuperação por backup, reabertura offline da aplicação e validação em dispositivos físicos e Android permanecem sem validação nesta entrega. O reinício com o mesmo perfil exercitou persistência do banco e recarga no cenário do CI. A 02.3 foi encerrada após a revisão final do [PR #17](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/17), integrado em `d7e20c19cea66e69513f6fa7a835ee85d66c5532`. Esse merge serviu de base para a 02.4. [Plano e estado](PLANO_MODERNIZACAO.md#023--carteira-lançamentos-baixas-e-estornos)
 
 ### Preservação dos backups nesta consolidação
 
 Os bundles das fases 00 e 01 estavam disponíveis no ambiente. O terceiro bundle da fundação permanece preservado conforme confirmação anterior do proprietário, com geração, restauração e validação registradas na 02.1, e estava indisponível localmente nesta sessão. A conferência desta consolidação se limita aos dois arquivos acessíveis.
+
+## Orçamento e planejamento mensal da 02.4
+
+### Implementação e revisão
+
+- **JJ01–JJ08.** A implementação local introduziu os modos fixo e percentual, os indicadores e limites mensais, as vigências, a correção histórica explícita e o IndexedDB v4. A proposta original continha 13 arquivos, +874/−24, árvore `a27a21a1380074c1e3dd0f4a042de3dd16257919` e 100 testes locais aprovados.
+- **KK01–KK05.** Após revisão independente, a R01 acrescentou F01, com releitura e validação de carteira e orçamento antes de apresentar indicadores ou ações, F02, com comparação integral na recuperação, e F03, com proteção contra confirmação histórica indevida na virada de mês. KK05 acrescentou o detector do orçamento, cinco caminhos TypeScript, a suíte própria e cinco cenários nativos obrigatórios. A R01 passou em 105 testes locais, dois builds, TypeScript e 48 chamadas à fixture em Chrome gerenciado. O auxiliar SUID impediu a execução dos roteiros oficiais no Chromium local. O CI oficial completou essa cobertura de navegador.
+- **LL01–LL05.** Após a aprovação da R01 pelo Nikola, o [PR #18](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/18) publicou a árvore revisada a partir de `feat/02-4-orcamento`. O pacote corrigido tem SHA-256 `cec529086763eff0a8caa0091e10f249204771e5a84f2e21bc02c2a06bf6c53e`.
+- **MM01–MM05.** O PR #18 foi integrado por merge convencional em 05/12/2026 às 17h56min16s, horário de Brasília. A comparação pós-merge confirmou os 14 blobs e o diff de +1.116/−24. O Nikola concluiu favoravelmente a revisão independente pós-merge.
+
+| Referência | SHA |
+|---|---|
+| Base anterior e primeiro pai | `d7e20c19cea66e69513f6fa7a835ee85d66c5532` |
+| HEAD aprovado e segundo pai | `b2ef2bf0f0ba35aa9e664c8630d8626d88f9ee48` |
+| Merge temporário testado | `1db508b979a51861e43dea6b3c226f42cd4acfbe` |
+| Merge definitivo | [89ea1eedad51a0d955794af080c97b250ffd1ee5](https://github.com/micaelpeixoto/Nexo-Financeiro/commit/89ea1eedad51a0d955794af080c97b250ffd1ee5) |
+| Árvore comum ao HEAD, ao merge temporário e ao merge definitivo | `729975276418b598928dc97a31c9673658ee59fa` |
+| main preservada | `586c79d23eae66bdb9129f9427618bd9b70a7fdb` |
+
+### Validação oficial da 02.4
+
+A execução **47566932698**, tentativa **1**, durou **58 segundos**. O job **145820697135** durou **54 segundos**, com **36/36 etapas aprovadas**, zero reprovadas e zero ignoradas. Foram **105/105 testes** (88 da V2 e 17 legados), **27 caminhos TypeScript**, dois builds isolados, seis cenários visuais, **13/13 cenários obrigatórios da carteira** e **5/5 cenários obrigatórios do orçamento**. Coexistência e independência nos dois sentidos, IndexedDB real, reinício do Chrome com o mesmo perfil, limpeza, lockfile, assets Android e upload passaram. [Execução](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47566932698) · [Job e logs](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47566932698/job/145820697135)
+
+| Cenário obrigatório do orçamento | Resultado |
+|---|---|
+| `migrateBudgetFromV3` | Aprovado. Migração para v4 preservou as prévias, a carteira e as tentativas anteriores. |
+| `prepareBudgetAttempt` | Aprovado. Preparação preservou ID e conteúdo com histórico intacto. |
+| `confirmBudgetFromOtherTab` | Aprovado. Segunda aba confirmou a operação, recusou divergência e limpou a tentativa atomicamente. |
+| `repeatBudgetAndAbort` | Aprovado. A repetição preservou uma única gravação, a divergência gerou conflito e o aborto conservou o estado anterior. |
+| `recoverBudgetAfterRestart` | Aprovado. Recuperação após reinício preservou a tentativa. A virada de mês bloqueou confirmação indevida e manteve válido o reconhecimento de operação já confirmada. |
+
+O [artefato 15951554801](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47566932698/artifacts/15951554801) contém 18 arquivos, incluindo seis capturas. Foram 286.205 bytes antes da compactação e 220.804 bytes no ZIP. O SHA-256 `90adc7b9f5c2f5f64ed625dd414ce83e1827446d5bf08aae764c29b6eb4954d4` coincide com o da cópia local conferida. A expiração informada pelo GitHub foi 08/12/2026 às 17h42min52s, horário de Brasília. O proprietário confirmou expressamente a preservação permanente do artefato e o custo adicional efetivo de **R$ 0,00** junto à aprovação de MM01–MM05.
+
+Os avisos de Node 20 nas Actions, APIs depreciadas, carregador Vite, D-Bus e `stripTypeScriptTypes` foram não bloqueantes. A validação abrangeu dados fictícios, navegador e persistência local. Dados reais, Android em execução, dispositivos físicos, autenticação, sincronização e recuperação completa por backup seguem fora do escopo validado.
+
+O01–O14 estão aprovados. O15 permanece parcialmente atendido até a integração documental autorizada e a revisão independente final. A 02.5 segue sem início. [Plano e critérios](PLANO_MODERNIZACAO.md#024--orçamento-e-planejamento)
