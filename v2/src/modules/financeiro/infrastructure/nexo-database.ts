@@ -1,4 +1,5 @@
 import {PreviewPersistenceError} from '../application/persistent-installment-preview.ts';
+import {BudgetStoreError} from '../application/budget-store.ts';
 import {WalletStoreError} from '../application/wallet-store.ts';
 import {WalletRuleError} from '../domain/wallet.ts';
 
@@ -6,9 +7,11 @@ const DATABASE = 'nexo-v2';
 export const PREVIEWS_STORE = 'installment-previews';
 export const WALLETS_STORE = 'wallets';
 export const WALLET_ATTEMPTS_STORE = 'wallet-attempts';
-const DATABASE_VERSION = 3;
+export const BUDGETS_STORE = 'budgets';
+const DATABASE_VERSION = 4;
 const walletSchema = [PREVIEWS_STORE, WALLETS_STORE];
-const currentSchema = [...walletSchema, WALLET_ATTEMPTS_STORE];
+const attemptsSchema = [...walletSchema, WALLET_ATTEMPTS_STORE];
+const currentSchema = [...attemptsSchema, BUDGETS_STORE];
 
 function validateStores(db: IDBDatabase, tx: IDBTransaction, names: readonly string[]) {
   if (db.objectStoreNames.length !== names.length || names.some(name => !db.objectStoreNames.contains(name))) {
@@ -23,7 +26,8 @@ function validateStores(db: IDBDatabase, tx: IDBTransaction, names: readonly str
 }
 
 function operationalError(cause: unknown, message: string): Error {
-  if (cause instanceof PreviewPersistenceError || cause instanceof WalletStoreError || cause instanceof WalletRuleError) return cause;
+  if (cause instanceof PreviewPersistenceError || cause instanceof WalletStoreError || cause instanceof WalletRuleError ||
+      cause instanceof BudgetStoreError) return cause;
   const name = (cause as {name?: string} | null)?.name;
   if (name === 'QuotaExceededError') return new PreviewPersistenceError('quota', message, {cause});
   if (name === 'VersionError') return new PreviewPersistenceError('incompatible-version', message, {cause});
@@ -33,7 +37,7 @@ function operationalError(cause: unknown, message: string): Error {
   return new PreviewPersistenceError('storage-failure', message, {cause});
 }
 
-export async function openNexoDatabase(storeName: typeof PREVIEWS_STORE | typeof WALLETS_STORE, factory?: IDBFactory | null) {
+export async function openNexoDatabase(storeName: typeof PREVIEWS_STORE | typeof WALLETS_STORE | typeof BUDGETS_STORE, factory?: IDBFactory | null) {
   try {
     if (factory === undefined) factory = globalThis.indexedDB;
   } catch (error) {
@@ -62,9 +66,10 @@ export async function openNexoDatabase(storeName: typeof PREVIEWS_STORE | typeof
         const tx = request.transaction!;
         if (cancelled) { tx.abort(); return; }
         if (event.oldVersion === 0) db.createObjectStore(PREVIEWS_STORE, {keyPath: 'ownerId'});
-        else validateStores(db, tx, event.oldVersion === 1 ? [PREVIEWS_STORE] : walletSchema);
+        else validateStores(db, tx, [[PREVIEWS_STORE], walletSchema, attemptsSchema][event.oldVersion - 1]);
         if (event.oldVersion < 2) db.createObjectStore(WALLETS_STORE, {keyPath: 'ownerId'});
-        db.createObjectStore(WALLET_ATTEMPTS_STORE, {keyPath: 'ownerId'});
+        if (event.oldVersion < 3) db.createObjectStore(WALLET_ATTEMPTS_STORE, {keyPath: 'ownerId'});
+        db.createObjectStore(BUDGETS_STORE, {keyPath: 'ownerId'});
         validateStores(db, tx, currentSchema);
       } catch (error) {
         upgradeFailure = error;

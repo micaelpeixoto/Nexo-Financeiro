@@ -26,6 +26,6 @@ export function assertWalletStorage(accesses) {
   assert.ok(accesses.some(row => row[0] === 'open'), 'Carteira não abriu o IndexedDB');
   for (const access of accesses) {
     if (access[0] === 'indexedDB') assert.deepEqual(access, ['indexedDB']);
-    else assert.deepEqual(access, ['open', 'nexo-v2', 3], 'Acesso fora do armazenamento aprovado da V2');
+    else assert.deepEqual(access, ['open', 'nexo-v2', 4], 'Acesso fora do armazenamento aprovado da V2');
   }
 }
