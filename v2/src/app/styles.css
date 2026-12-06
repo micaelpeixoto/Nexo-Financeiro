@@ -209,3 +209,32 @@
 }
 
 .wallet-screens:not([hidden]) { display: grid; gap: 1rem; }
+
+.reserve-panel {
+  display: grid;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.reserve-goals {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.reserve-goals li {
+  padding: 0.75rem;
+  border: 1px solid #393039;
+  border-radius: 0.75rem;
+}
+
+.reserve-goals progress {
+  width: 100%;
+  accent-color: #e85a73;
+}
+
+.reserve-panel code,
+.reserve-balances dd {
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,4 @@
+import {reserveBrowserFixture} from './nexo-reserve-browser-fixture.mjs';
 import {assertWalletStorage, instrumentWalletStorage} from './nexo-wallet-probe.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -247,7 +248,125 @@ async function main() {
     result.screenshot = screenshot;
   }
 
+  async function checkReserve(send, other, width, name, result) {
+    async function evaluate(expression) {
+      const response = await send('Runtime.evaluate', {expression, returnByValue: true});
+      assert.equal(response.exceptionDetails, undefined, 'Falha ao testar Reserva e Metas');
+      return response.result.value;
+    }
+    async function waitFor(expression, label) {
+      const deadline = Date.now() + 10_000;
+      do {
+        if (await evaluate(expression)) return;
+        await delay(100);
+      } while (Date.now() < deadline);
+      throw new Error(`Prazo excedido: ${label}`);
+    }
+    async function key(key, code, virtualKey) {
+      const event = {key, code, windowsVirtualKeyCode: virtualKey};
+      await send('Input.dispatchKeyEvent', {...event, type: 'rawKeyDown'});
+      await send('Input.dispatchKeyEvent', {...event, type: 'keyUp'});
+    }
+    const navigationFocused = await evaluate(`(() => {
+      const button = document.querySelector('nav button[aria-label="Metas"]:enabled');
+      button?.focus();
+      return !!button && document.activeElement === button;
+    })()`);
+    assert.ok(navigationFocused, 'Navegação Metas indisponível por teclado');
+    await key('Enter', 'Enter', 13);
+    await waitFor(`document.activeElement?.textContent === 'Resumo patrimonial' &&
+      !!document.querySelector('.reserve-panel form fieldset:enabled')`, 'montagem e foco de Metas');
+    await key('Tab', 'Tab', 9);
+    assert.equal(await evaluate('document.activeElement?.type'), 'month', 'Ordem de foco incorreta');
+    const goalsBefore = await evaluate(`document.querySelectorAll('.reserve-goals li').length`);
+    await evaluate(`(() => {
+      const mode = document.querySelector('.reserve-panel form select');
+      mode.focus();
+    })()`);
+    const optionIndex = await evaluate(`[...document.querySelector('.reserve-panel form select').options]
+      .findIndex(option => option.value === 'create')`);
+    assert.ok(optionIndex >= 0, 'Opção Criar meta ausente');
+    await key('Home', 'Home', 36);
+    for (let index = 0; index < optionIndex; index++) await key('ArrowDown', 'ArrowDown', 40);
+    await waitFor(`!!document.querySelector('.reserve-panel input[name="target"]')`, 'formulário de meta');
+    for (const [field, value] of [['name', 'Meta fictícia'], ['target', '999999999,99']]) {
+      await evaluate(`document.querySelector('.reserve-panel input[name="${field}"]').focus()`);
+      await send('Input.insertText', {text: value});
+    }
+    await evaluate(`document.querySelector('.reserve-panel button[type="submit"]').focus()`);
+    await key('Enter', 'Enter', 13);
+    await waitFor(`document.activeElement?.textContent === 'Revisar operação'`, 'revisão com foco');
+    await evaluate(`[...document.querySelectorAll('.reserve-panel button')]
+      .find(button => button.textContent === 'Confirmar operação').focus()`);
+    await key('Enter', 'Enter', 13);
+    await waitFor(`document.querySelectorAll('.reserve-goals li').length === ${goalsBefore + 1} &&
+      document.querySelector('.reserve-goals li:last-child')?.textContent.includes('999.999.999,99')`, 'confirmação da meta');
+    const runOther = async (action, goalId) => {
+      const response = await other('Runtime.evaluate', {expression:
+        `(${reserveBrowserFixture})(${JSON.stringify(action)}, ${JSON.stringify(goalId)})`,
+        awaitPromise: true, returnByValue: true});
+      assert.equal(response.exceptionDetails, undefined, JSON.stringify(response.exceptionDetails));
+      return response.result.value;
+    };
+    const consult = async () => {
+      await evaluate(`[...document.querySelectorAll('.reserve-panel button')]
+        .find(button => button.textContent === 'Consultar dados atuais').focus()`);
+      await key('Enter', 'Enter', 13);
+    };
+    const textIncludes = (selector, text) =>
+      `document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(text)})`;
+    const balances = '.reserve-panel > section:first-child .reserve-balances';
+    const review = '[aria-label="Revisão da operação de reserva"]';
+    const goalId = await runOther('fund');
+    assert.ok(await evaluate(textIncludes(balances, 'R$ 0,00')), 'Histórico atualizou sem consulta explícita');
+    const selectedMonth = await evaluate('document.querySelector("input[type=month]").value');
+    await consult();
+    for (const value of ['1.350,00', '100,00', '50,00', '1.500,00']) {
+      await waitFor(textIncludes(balances, value), 'saldo atualizado ' + value);
+    }
+    await waitFor(textIncludes('.reserve-panel', '30%'), 'percentual após aporte em outra aba');
+    assert.equal(await evaluate('document.querySelector("input[type=month]").value'), selectedMonth);
+    const closing = await runOther('prepare-close', goalId);
+    await consult();
+    await waitFor(`document.activeElement?.textContent === 'Recuperar operação'`, 'foco na tentativa recuperada');
+    for (const value of [closing, 'OrigemMeta vinculada', 'DestinoReserva geral', 'Saldo residualR$ 50,00', 'Saldos após a operação']) {
+      await waitFor(textIncludes(review, value), 'revisão de encerramento ' + value);
+    }
+    const confirmed = await runOther('confirm-close');
+    await consult();
+    await waitFor(textIncludes(review, 'A operação já consta no histórico.'), 'confirmação em outra aba');
+    assert.ok(!(await evaluate(textIncludes(review, 'Confirmar operação'))), 'Confirmação repetida exposta');
+    await waitFor(textIncludes(balances, '150,00'), 'destino residual atualizado');
+    await runOther('discard');
+    await consult();
+    await waitFor(textIncludes('.reserve-panel', 'A tentativa anterior foi confirmada.'), 'tentativa confirmada dispensada em outra aba');
+    const pending = await runOther('prepare-save');
+    await consult();
+    await waitFor(textIncludes(review, pending), 'tentativa pendente em outra aba');
+    assert.equal(await runOther('discard'), 'discarded');
+    await consult();
+    await waitFor(textIncludes('.reserve-panel', 'A tentativa anterior não está mais pendente.'), 'tentativa descartada em outra aba');
+    assert.equal(await runOther('revision'), confirmed, 'Consulta repetiu ou gravou uma operação');
+    await runOther('corrupt');
+    await consult();
+    await waitFor(textIncludes('.reserve-panel', 'Dados indisponíveis.'), 'registro inválido rejeitado');
+    assert.ok(!(await evaluate(`!!document.querySelector('.reserve-panel form') || !!document.querySelector(${JSON.stringify(balances)})`)),
+      'Leitura inválida manteve saldos ou formulário');
+    await runOther('restore');
+    await consult();
+    await waitFor(textIncludes(balances, '150,00'), 'saldos restaurados após consulta válida');
+    assert.ok(await evaluate(`!!document.querySelector('.reserve-panel form fieldset:enabled')`));
+    assert.ok(await evaluate(`Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= ${width}`),
+      'Overflow horizontal em Reserva e Metas');
+    assert.equal(await evaluate(`document.querySelector('nav button[aria-current="page"]')?.textContent.trim()`), 'Metas');
+    const screenshot = name.replace('nexo-', 'metas-');
+    const {data} = await send('Page.captureScreenshot', {format: 'png'});
+    await writeFile(join(evidence, screenshot), Buffer.from(data, 'base64'));
+    result.reserve = {status: 'aprovado', screenshot, keyboard: true, crossTab: true, invalidRead: true};
+  }
+
   async function check({width, blockFonts, screenshot}, result) {
+    let browserContextId;
     let targetId;
     let sessionId;
     let primaryError;
@@ -257,7 +376,8 @@ async function main() {
     const send = (method, params) => cdp(method, params, sessionId);
 
     try {
-      ({targetId} = await cdp('Target.createTarget', {url: 'about:blank'}));
+      ({browserContextId} = await cdp('Target.createBrowserContext'));
+      ({targetId} = await cdp('Target.createTarget', {url: 'about:blank', browserContextId}));
       ({sessionId} = await cdp('Target.attachToTarget', {targetId, flatten: true}));
       scenarios.set(sessionId, state);
       await send('Runtime.enable');
@@ -280,7 +400,7 @@ async function main() {
       assert.ok(actual.scrollWidth <= width, 'Overflow horizontal');
       assert.equal(actual.positions, 6);
       assert.deepEqual(actual.active, ['Início']);
-      assert.equal(actual.disabled, 2);
+      assert.equal(actual.disabled, 1);
       assert.ok(actual.budgetEnabled, 'Orçamento deve estar habilitado');
       assert.equal(actual.balance, 'R$ 0,00');
       assertWalletStorage(actual.storageAccesses);
@@ -291,6 +411,14 @@ async function main() {
       assert.deepEqual(state.errors, [], 'Erros em JavaScript ou carregamento de recursos locais');
 
       await capture(send, screenshot, result);
+      const {targetId: auxiliaryId} = await cdp('Target.createTarget', {url: 'about:blank', browserContextId});
+      const {sessionId: auxiliarySession} = await cdp('Target.attachToTarget', {targetId: auxiliaryId, flatten: true});
+      const other = (method, params) => cdp(method, params, auxiliarySession);
+      const auxiliaryNavigation = await other('Page.navigate', {url: origin + '/'});
+      assert.equal(auxiliaryNavigation.errorText, undefined, 'Falha ao abrir a aba auxiliar');
+      await waitForSnapshot(other, origin, {});
+      await checkReserve(send, other, width, screenshot, result);
+      assertWalletStorage((await send('Runtime.evaluate', {expression: 'window.__nexoWalletStorage', returnByValue: true})).result.value);
       assert.deepEqual(state.errors, [], 'Erro observado durante a captura');
     } catch (error) {
       primaryError = error;
@@ -305,10 +433,9 @@ async function main() {
       throw primaryError;
     } finally {
       scenarios.delete(sessionId);
-      if (targetId && !fatalError) {
+      if (browserContextId && !fatalError) {
         try {
-          const closed = await cdp('Target.closeTarget', {targetId});
-          assert.equal(closed.success, true, 'A aba segmentada não foi encerrada');
+          await cdp('Target.disposeBrowserContext', {browserContextId});
         } catch (error) {
           secondaryErrors.push({operation: 'fechar aba', width, blockFonts, ...errorDetails(error)});
           if (!primaryError) throw error;

@@ -8,7 +8,7 @@ export const PREVIEWS_STORE = 'installment-previews';
 export const WALLETS_STORE = 'wallets';
 export const WALLET_ATTEMPTS_STORE = 'wallet-attempts';
 export const BUDGETS_STORE = 'budgets';
-const DATABASE_VERSION = 4;
+const DATABASE_VERSION = 5;
 const walletSchema = [PREVIEWS_STORE, WALLETS_STORE];
 const attemptsSchema = [...walletSchema, WALLET_ATTEMPTS_STORE];
 const currentSchema = [...attemptsSchema, BUDGETS_STORE];
@@ -66,10 +66,10 @@ export async function openNexoDatabase(storeName: typeof PREVIEWS_STORE | typeof
         const tx = request.transaction!;
         if (cancelled) { tx.abort(); return; }
         if (event.oldVersion === 0) db.createObjectStore(PREVIEWS_STORE, {keyPath: 'ownerId'});
-        else validateStores(db, tx, [[PREVIEWS_STORE], walletSchema, attemptsSchema][event.oldVersion - 1]);
+        else validateStores(db, tx, [[PREVIEWS_STORE], walletSchema, attemptsSchema, currentSchema][event.oldVersion - 1]);
         if (event.oldVersion < 2) db.createObjectStore(WALLETS_STORE, {keyPath: 'ownerId'});
         if (event.oldVersion < 3) db.createObjectStore(WALLET_ATTEMPTS_STORE, {keyPath: 'ownerId'});
-        db.createObjectStore(BUDGETS_STORE, {keyPath: 'ownerId'});
+        if (event.oldVersion < 4) db.createObjectStore(BUDGETS_STORE, {keyPath: 'ownerId'});
         validateStores(db, tx, currentSchema);
       } catch (error) {
         upgradeFailure = error;

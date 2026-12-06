@@ -3,7 +3,7 @@ import {
   applyWalletOperation, matchWalletAttempt, validateWalletAttempt, validateWalletRecord, walletAttemptStatus,
   WalletStoreError, type WalletRecord, type WalletStore,
 } from '../application/wallet-store.ts';
-import {validateWalletOperation} from '../domain/wallet.ts';
+import {isReserveOperation, validateWalletOperation, validateWalletOperationDate} from '../domain/wallet.ts';
 import {openNexoDatabase, WALLET_ATTEMPTS_STORE, WALLETS_STORE} from './nexo-database.ts';
 
 export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise<WalletStore> {
@@ -43,15 +43,16 @@ export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise
     async dispatch(context, operation, expectedRevision, today) {
       const ownerId = previewUserId(context);
       const requested = validateWalletOperation(operation);
-      return transaction<WalletRecord>('readwrite', (store, done, abort) => {
-        const request = store.get(ownerId);
-        request.onsuccess = () => {
-          try {
-            const {record, changed} = applyWalletOperation({userId: ownerId}, request.result, requested, expectedRevision, today);
-            if (!changed) { done(record); return; }
-            store.put(record).onsuccess = () => done(record);
-          } catch (error) { abort(error); }
-        };
+      return withAttempt<WalletRecord>(ownerId, 'readwrite', (record, stored, ledger, _attempts, done) => {
+        const pending = stored === undefined ? undefined : validateWalletAttempt(stored, ownerId);
+        if (isReserveOperation(requested) || (pending &&
+            (pending.operation.id === requested.id || isReserveOperation(pending.operation)) &&
+            walletAttemptStatus(record, pending) !== 'confirmed')) {
+          throw new WalletStoreError('conflict', 'Revise a tentativa no fluxo de Reserva e Metas.');
+        }
+        const result = applyWalletOperation(context, record, requested, expectedRevision, today);
+        if (!result.changed) { done(result.record); return; }
+        ledger.put(result.record).onsuccess = () => done(result.record);
       });
     },
     async recover(context) {
@@ -67,13 +68,16 @@ export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise
       return withAttempt<void>(ownerId, 'readwrite', (record, stored, _ledger, attempts, done) => {
         if (stored !== undefined) {
           matchWalletAttempt(stored, attempt);
+          if (walletAttemptStatus(record, attempt) !== 'confirmed') {
+            validateWalletOperationDate(attempt.operation, typeof today === 'function' ? today() : today);
+          }
           done(undefined);
           return;
         }
         if (walletAttemptStatus(record, attempt) !== 'pending') {
           throw new WalletStoreError('conflict', 'A carteira mudou. Recarregue antes de iniciar a operação.');
         }
-        applyWalletOperation({userId: ownerId}, record, attempt.operation, attempt.expectedRevision, today);
+        applyWalletOperation({userId: ownerId}, record, attempt.operation, attempt.expectedRevision, typeof today === 'function' ? today() : today);
         attempts.add(attempt).onsuccess = () => done(undefined);
       });
     },
@@ -81,11 +85,16 @@ export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise
       const ownerId = previewUserId(context);
       const attempt = validateWalletAttempt(input, ownerId);
       return withAttempt<Awaited<ReturnType<WalletStore['confirm']>>>(ownerId, 'readwrite', (record, stored, ledger, _attempts, done) => {
+        const pending = stored === undefined ? undefined : validateWalletAttempt(stored, ownerId);
         const status = walletAttemptStatus(record, attempt);
-        if (status === 'confirmed' && record) { done({record, alreadyConfirmed: true}); return; }
+        if (status === 'confirmed' && record) {
+          if (pending?.operation.id === attempt.operation.id) matchWalletAttempt(pending, attempt);
+          done({record, alreadyConfirmed: true});
+          return;
+        }
         matchWalletAttempt(stored, attempt);
         if (status === 'conflict') throw new WalletStoreError('conflict', 'A carteira mudou antes da confirmação.');
-        const result = applyWalletOperation({userId: ownerId}, record, attempt.operation, attempt.expectedRevision, today);
+        const result = applyWalletOperation({userId: ownerId}, record, attempt.operation, attempt.expectedRevision, typeof today === 'function' ? today() : today);
         ledger.put(result.record).onsuccess = () => done({record: result.record, alreadyConfirmed: false});
       });
     },
