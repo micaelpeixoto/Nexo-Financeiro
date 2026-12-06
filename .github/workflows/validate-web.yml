@@ -296,7 +296,7 @@ jobs:
             [[ "$entry" =~ ^100(644|755)\ blob\  && -f "$path" && ! -L "$path" ]] || { echo "Reserva e Metas incompleta: $path" >&2; exit 1; }
           done
           echo 'present=true' >> "$GITHUB_OUTPUT"
-          for runner in .github/scripts/nexo-persistence.mjs .github/scripts/nexo-persistence-fixture.mjs .github/scripts/nexo-v2-browser.mjs .github/scripts/nexo-wallet-probe.test.mjs .github/scripts/nexo-reserve-browser-fixture.mjs; do
+          for runner in .github/scripts/nexo-persistence.mjs .github/scripts/nexo-persistence-fixture.mjs .github/scripts/nexo-v2-browser.mjs .github/scripts/nexo-v2-browser.test.mjs .github/scripts/nexo-wallet-probe.test.mjs .github/scripts/nexo-reserve-browser-fixture.mjs; do
             entry="$(git ls-tree HEAD -- "$runner")"
             [[ "$entry" =~ ^100(644|755)\ blob\  && -f "$runner" && ! -L "$runner" ]] || { echo "Roteiro obrigatório ausente: $runner" >&2; exit 1; }
           done
@@ -356,7 +356,7 @@ jobs:
 
       - name: Executar os testes de reserva e metas 02.5
         if: ${{ !cancelled() && steps.reserve.outputs.present == 'true' && steps.install.outcome == 'success' }}
-        run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/reserve.test.ts .github/scripts/nexo-wallet-probe.test.mjs
+        run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/reserve.test.ts .github/scripts/nexo-wallet-probe.test.mjs .github/scripts/nexo-v2-browser.test.mjs
 
       - name: Conferir arquivos obrigatórios no escopo do TypeScript
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outcome == 'success' && steps.contracts.outcome == 'success' && steps.finance-core.outcome == 'success' && steps.persistence.outcome == 'success' }}

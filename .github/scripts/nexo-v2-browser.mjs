@@ -130,6 +130,60 @@ export async function checkChromeReadiness(cdp, report, budget = 15_000) {
   report.status = 'aprovado';
 }
 
+export async function dispatchPilotKey(send, key, code, virtualKey) {
+  const event = {key, code, windowsVirtualKeyCode: virtualKey};
+  if (key === 'Enter') {
+    // Chromium needs the carriage return on keyDown for native button activation.
+    event.nativeVirtualKeyCode = virtualKey;
+    await send('Input.dispatchKeyEvent', {...event, type: 'keyDown', text: '\r', unmodifiedText: '\r'});
+  } else {
+    await send('Input.dispatchKeyEvent', {...event, type: 'rawKeyDown'});
+  }
+  await send('Input.dispatchKeyEvent', {...event, type: 'keyUp'});
+}
+
+export function observeEnterActivation(document) {
+  const events = [];
+  const target = event => ({
+    tag: event.target?.tagName ?? null,
+    id: event.target?.id || null,
+    label: event.target?.getAttribute?.('aria-label') ?? null,
+    text: event.target?.textContent?.trim().slice(0, 100) ?? null,
+  });
+  const observe = event => {
+    if (event.type === 'click' || event.key === 'Enter' || event.charCode === 13) {
+      // Bound the diagnostic and keep the event until inspection so cancellation by later handlers is visible.
+      if (events.length < 24) events.push({event, target: target(event)});
+    }
+  };
+  const types = ['keydown', 'keypress', 'keyup', 'click'];
+  for (const type of types) document.addEventListener(type, observe, {capture: true, passive: true});
+  return {
+    read: () => events.map(({event, target}) => ({
+      type: event.type, key: event.key ?? null, code: event.code ?? null,
+      charCode: event.charCode ?? null, target, trusted: event.isTrusted,
+      defaultPrevented: event.defaultPrevented, detail: event.detail ?? null,
+    })),
+    stop: () => {
+      for (const type of types) document.removeEventListener(type, observe, true);
+    },
+  };
+}
+
+export function diagnoseReserveEnter(state) {
+  const events = state?.enterEvents ?? [];
+  const enter = type => events.some(event => event.type === type && event.key === 'Enter' && event.trusted);
+  return {
+    keydown: enter('keydown'),
+    carriageReturn: events.some(event => event.type === 'keypress' && event.charCode === 13 && event.trusted),
+    keyup: enter('keyup'),
+    nativeClicks: events.filter(event => event.type === 'click' && event.trusted && event.detail === 0).length,
+    cancelledEvents: events.filter(event => event.defaultPrevented).map(event => event.type),
+    navigated: state?.navigation === 'Metas',
+    panelMounted: state?.panelMounted ?? false,
+  };
+}
+
 const reserveSnapshot = `(() => {
   const panel = document.querySelector('.reserve-panel');
   const title = panel?.querySelector('h2');
@@ -156,7 +210,7 @@ const reserveSnapshot = `(() => {
     storageStatus: status ?? null,
     formPresent: Boolean(form),
     formEnabled: Boolean(form?.querySelector('fieldset:enabled')),
-    enterEvents: window.__nexoMetasEnter ?? [],
+    enterEvents: window.__nexoEnterProbe?.read() ?? [],
     alerts: [...(panel?.querySelectorAll('[role="alert"]') ?? [])].map(element => element.textContent.trim().slice(0, 240)),
   };
 })()`;
@@ -338,33 +392,38 @@ async function main() {
       } while (Date.now() < deadline);
       throw new Error(`Prazo excedido: ${label}`);
     }
-    async function key(key, code, virtualKey) {
-      const event = {key, code, windowsVirtualKeyCode: virtualKey};
-      await send('Input.dispatchKeyEvent', {...event, type: 'rawKeyDown'});
-      await send('Input.dispatchKeyEvent', {...event, type: 'keyUp'});
-    }
+    const key = (key, code, virtualKey) => dispatchPilotKey(send, key, code, virtualKey);
     const {reserveFlow} = result;
-    reserveFlow.lastCondition = 'foco no botão Metas antes do Enter';
-    const navigationFocused = await evaluate(`(() => {
-      const button = document.querySelector('nav button[aria-label="Metas"]:enabled');
-      window.__nexoMetasEnter = [];
-      for (const type of ['keydown', 'keyup']) {
-        document.addEventListener(type, event => {
-          window.__nexoMetasEnter.push({type, key: event.key, trusted: event.isTrusted,
-            target: event.target?.getAttribute?.('aria-label') ?? event.target?.tagName ?? null});
-        }, {capture: true, passive: true, once: true});
+    reserveFlow.enters = [];
+    async function pressEnter(action) {
+      reserveFlow.lastCondition = action;
+      await evaluate(`(() => {
+        window.__nexoEnterProbe?.stop();
+        window.__nexoEnterProbe = (${observeEnterActivation})(document);
+      })()`);
+      const entry = {action, before: await readReserve()};
+      reserveFlow.enters.push(entry);
+      if (action === 'abrir Metas') {
+        reserveFlow.beforeEnter = entry.before;
+        assert.ok(isActiveDocument(entry.before) && entry.before.activeElement?.tag === 'BUTTON' &&
+          entry.before.activeElement.label === 'Metas',
+          'O botão Metas não recebeu foco em um documento ativo');
       }
-      button?.focus();
-      return !!button && document.activeElement === button;
-    })()`);
-    reserveFlow.beforeEnter = await readReserve();
-    assert.ok(navigationFocused && isActiveDocument(reserveFlow.beforeEnter),
-      'O botão Metas não recebeu foco em um documento ativo');
-    reserveFlow.lastCondition = 'Enter e carregamento de Metas';
-    await key('Enter', 'Enter', 13);
-    reserveFlow.afterEnter = await readReserve();
+      await key('Enter', 'Enter', 13);
+      entry.after = await readReserve();
+      return entry;
+    }
+    reserveFlow.lastCondition = 'foco no botão Metas antes do Enter';
+    await evaluate(`document.querySelector('nav button[aria-label="Metas"]:enabled')?.focus()`);
+    const navigation = await pressEnter('abrir Metas');
+    reserveFlow.afterEnter = navigation.after;
+    reserveFlow.lastCondition = 'carregamento de Metas após Enter';
     reserveFlow.arrival = {};
-    await waitForReserveChecks(readReserve, reserveFlow.arrival, reserveChecks);
+    try {
+      await waitForReserveChecks(readReserve, reserveFlow.arrival, reserveChecks);
+    } finally {
+      reserveFlow.arrival.input = diagnoseReserveEnter(reserveFlow.arrival.last ?? navigation.after);
+    }
     await key('Tab', 'Tab', 9);
     assert.equal(await evaluate('document.activeElement?.type'), 'month', 'Ordem de foco incorreta');
     const goalsBefore = await evaluate(`document.querySelectorAll('.reserve-goals li').length`);
@@ -383,11 +442,11 @@ async function main() {
       await send('Input.insertText', {text: value});
     }
     await evaluate(`document.querySelector('.reserve-panel button[type="submit"]').focus()`);
-    await key('Enter', 'Enter', 13);
+    await pressEnter('revisar meta');
     await waitFor(`document.activeElement?.textContent === 'Revisar operação'`, 'revisão com foco');
     await evaluate(`[...document.querySelectorAll('.reserve-panel button')]
       .find(button => button.textContent === 'Confirmar operação').focus()`);
-    await key('Enter', 'Enter', 13);
+    await pressEnter('confirmar meta');
     await waitFor(`document.querySelectorAll('.reserve-goals li').length === ${goalsBefore + 1} &&
       document.querySelector('.reserve-goals li:last-child')?.textContent.includes('999.999.999,99')`, 'confirmação da meta');
     const runOther = async (action, goalId) => {
@@ -400,7 +459,7 @@ async function main() {
     const consult = async () => {
       await evaluate(`[...document.querySelectorAll('.reserve-panel button')]
         .find(button => button.textContent === 'Consultar dados atuais').focus()`);
-      await key('Enter', 'Enter', 13);
+      await pressEnter('consultar dados atuais');
     };
     const textIncludes = (selector, text) =>
       `document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(text)})`;
@@ -534,6 +593,7 @@ async function main() {
         }
         try {
           result.failureState = await readReserve();
+          result.failureInput = diagnoseReserveEnter(result.failureState);
         } catch (inspectionError) {
           result.failureInspectionError = errorDetails(inspectionError);
         }
