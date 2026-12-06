@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {mkdir, mkdtemp, open, readFile, rm} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, open, readFile, rm} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {stripTypeScriptTypes} from 'node:module';
 import {join} from 'node:path';
@@ -29,6 +29,10 @@ const sources = [
   'v2/src/shared/dates/civil-date.ts',
 ];
 const fixture = '/' + sources[0];
+const reserveSource = `${finance}/domain/reserve.ts`;
+const reservePresent = await access(reserveSource).then(() => true, () => false);
+const priorRevision = 'e66794b6a8c08338e8750770918f6462128c8b34';
+if (reservePresent) sources.push(reserveSource);
 const shutdown = new AbortController();
 const onInt = () => shutdown.abort(new Error('Interrompido por SIGINT'));
 const onTerm = () => shutdown.abort(new Error('Interrompido por SIGTERM'));
@@ -122,6 +126,12 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
     const input = await readFile(path, 'utf8');
     return ['/' + path, path.endsWith('.ts') ? stripTypeScriptTypes(input) : input];
   })));
+  if (reservePresent) {
+    for (const path of sources.filter(path => path.endsWith('.ts') && path !== reserveSource)) {
+      const previous = execFileSync('git', ['show', `${priorRevision}:${path}`], {encoding: 'utf8'});
+      resources.set('/cliente-v4/' + path, stripTypeScriptTypes(previous));
+    }
+  }
   const legacyOrigin = await server(resources);
   const v2Origin = await server(resources);
   assert.notEqual(legacyOrigin, v2Origin);
@@ -161,6 +171,16 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
   await verify('prepareBudgetAttempt', a);
   await verify('confirmBudgetFromOtherTab', b);
   await verify('repeatBudgetAndAbort', a);
+  if (reservePresent) {
+    await verify('independentReserveContexts', a);
+    await verify('prepareV4Client', a);
+    await verify('upgradeReserveFromV4', b);
+    await verify('rejectV4StaleWrite', a);
+    await verify('abortAndBlockReserveUpgrade', b);
+    await verify('prepareReservePurchase', a);
+    await verify('confirmReservePurchaseFromOtherTab', b);
+    await verify('prepareReserveRecovery', a);
+  }
   await verify('prepareWalletRecovery', a);
   await verify('fechamento carteira A', a, 'closeWallet');
   await verify('fechamento carteira B', b, 'closeWallet');
@@ -177,6 +197,7 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
   const reopened = await page(second.send, v2Origin);
   await verify('nova conexão', reopened, 'connect');
   await verify('recoverBudgetAfterRestart', reopened);
+  if (reservePresent) await verify('recoverReserveAfterRestart', reopened);
   for (const name of ['connectWallet', 'walletReopened', 'recoverWalletAttempt', 'walletRecoveryConflict', 'closeWallet']) {
     await verify(name, reopened);
   }

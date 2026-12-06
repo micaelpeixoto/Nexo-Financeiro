@@ -264,6 +264,44 @@ jobs:
           echo 'present=true' >> "$GITHUB_OUTPUT"
           echo "paths=${required[*]}" >> "$GITHUB_OUTPUT"
 
+      - name: Identificar reserva e metas da 02.5
+        id: reserve
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BUDGET_PRESENT: ${{ steps.budget.outputs.present }}
+        run: |
+          set -euo pipefail
+          finance=v2/src/modules/financeiro
+          paths=("$finance/domain/reserve.ts" "$finance/application/reserve.test.ts" "$finance/presentation/ReservePanel.tsx")
+          required=("${paths[@]}")
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "${BASE_SHA}^{commit}"
+          base_entries="$(git ls-tree "$BASE_SHA" -- "${required[@]}")"
+          head_entries="$(git ls-tree HEAD -- "${required[@]}")"
+          if [[ -z "$base_entries" && -z "$head_entries" ]]; then
+            for path in "${required[@]}"; do
+              [[ ! -e "$path" && ! -L "$path" ]] || { echo "Arquivo de reserva fora da árvore testada: $path" >&2; exit 1; }
+            done
+            echo '02.5 ausente na base e no PR.'
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$BUDGET_PRESENT" == true ]] || { echo "Reserva e Metas requer o orçamento da 02.4." >&2; exit 1; }
+          for path in "${required[@]}"; do
+            if [[ -n "$base_entries" ]]; then
+              base_entry="$(git ls-tree "$BASE_SHA" -- "$path")"
+              [[ "$base_entry" =~ ^100(644|755)\ blob\  ]] || { echo "Reserva e Metas incompleta na base: $path" >&2; exit 1; }
+            fi
+            entry="$(git ls-tree HEAD -- "$path")"
+            [[ "$entry" =~ ^100(644|755)\ blob\  && -f "$path" && ! -L "$path" ]] || { echo "Reserva e Metas incompleta: $path" >&2; exit 1; }
+          done
+          echo 'present=true' >> "$GITHUB_OUTPUT"
+          for runner in .github/scripts/nexo-persistence.mjs .github/scripts/nexo-persistence-fixture.mjs .github/scripts/nexo-v2-browser.mjs .github/scripts/nexo-wallet-probe.test.mjs .github/scripts/nexo-reserve-browser-fixture.mjs; do
+            entry="$(git ls-tree HEAD -- "$runner")"
+            [[ "$entry" =~ ^100(644|755)\ blob\  && -f "$runner" && ! -L "$runner" ]] || { echo "Roteiro obrigatório ausente: $runner" >&2; exit 1; }
+          done
+          echo "paths=${paths[*]}" >> "$GITHUB_OUTPUT"
+
       - name: Configurar Node.js
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
         with:
@@ -316,6 +354,10 @@ jobs:
         if: ${{ !cancelled() && steps.budget.outputs.present == 'true' && steps.install.outcome == 'success' }}
         run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/budget.test.ts
 
+      - name: Executar os testes de reserva e metas 02.5
+        if: ${{ !cancelled() && steps.reserve.outputs.present == 'true' && steps.install.outcome == 'success' }}
+        run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/reserve.test.ts .github/scripts/nexo-wallet-probe.test.mjs
+
       - name: Conferir arquivos obrigatórios no escopo do TypeScript
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outcome == 'success' && steps.contracts.outcome == 'success' && steps.finance-core.outcome == 'success' && steps.persistence.outcome == 'success' }}
         env:
@@ -323,6 +365,7 @@ jobs:
           CONTRACTS_PRESENT: ${{ steps.contracts.outputs.present }}
           FINANCE_CORE_PATHS: ${{ steps.finance-core.outputs.paths }}
           WALLET_TS_PATHS: ${{ steps.wallet.outputs.paths }}
+          RESERVE_TS_PATHS: ${{ steps.reserve.outputs.paths }}
           BUDGET_TS_PATHS: ${{ steps.budget.outputs.paths }}
           PERSISTENCE_TS_PATHS: ${{ steps.persistence.outputs.paths }}
         run: |
@@ -348,6 +391,7 @@ jobs:
           required += os.environ['PERSISTENCE_TS_PATHS'].split()
           required += os.environ['WALLET_TS_PATHS'].split()
           required += os.environ['BUDGET_TS_PATHS'].split()
+          required += os.environ['RESERVE_TS_PATHS'].split()
           listed = {os.path.abspath(line) for line in Path(sys.argv[1]).read_text().splitlines() if line}
           missing = [path for path in required if os.path.abspath(path) not in listed]
           if missing:
@@ -485,6 +529,36 @@ jobs:
           for name in required:
               if stages.get(name, {}).get('status') != 'aprovado':
                   raise SystemExit(f'Cenário obrigatório sem aprovação: {name}')
+          PYTHON
+
+      - name: Conferir cenários nativos e visuais de reserva e metas 02.5
+        if: ${{ success() && steps.reserve.outputs.present == 'true' }}
+        env:
+          EVIDENCE: ${{ steps.evidence.outputs.root }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ['EVIDENCE'])
+          stages = json.loads((root / 'persistencia/persistencia.json').read_text())['stages']
+          required = ['independentReserveContexts', 'prepareV4Client', 'upgradeReserveFromV4', 'rejectV4StaleWrite', 'abortAndBlockReserveUpgrade',
+                      'prepareReservePurchase', 'confirmReservePurchaseFromOtherTab', 'prepareReserveRecovery',
+                      'recoverReserveAfterRestart']
+          for name in required:
+              if stages.get(name, {}).get('status') != 'aprovado':
+                  raise SystemExit(f'Cenário obrigatório sem aprovação: {name}')
+          visual = json.loads((root / 'visual/relatorio.json').read_text())['results']
+          combinations = set()
+          for case in visual:
+              result = case.get('reserve', {})
+              image = result.get('screenshot')
+              if (case.get('status') != 'aprovado' or result.get('status') != 'aprovado' or not result.get('keyboard')
+                  or not result.get('crossTab') or not result.get('invalidRead')
+                  or not image or image != Path(image).name or not (root / 'visual' / image).is_file()):
+                  raise SystemExit(f'Evidência visual de Metas ausente ou reprovada: {case}')
+              combinations.add((case['width'], case['blockFonts']))
+          if len(visual) != 6 or combinations != {(w, b) for w in [320, 360, 390] for b in [True, False]}:
+              raise SystemExit('Combinações visuais obrigatórias de Metas incompletas.')
           PYTHON
 
       - name: Conferir tamanho conjunto das evidências

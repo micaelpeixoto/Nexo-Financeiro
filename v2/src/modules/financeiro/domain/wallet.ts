@@ -1,41 +1,49 @@
 import {civilDate, type CivilDate} from '../../../shared/dates/civil-date.ts';
 import {addCents, cents, positiveCents, subtractCents, type Cents} from '../../../shared/money/money.ts';
 
+import {invalid, requiredText, reserveDestination, reserveProjection, validateReserveOperation,
+  type ReserveDestination, type ReserveOperation} from './reserve.ts';
+export {WalletRuleError} from './reserve.ts';
+
 export const incomeCategories = ['Salário', 'Extra'] as const;
 export const expenseCategories = ['Despesas', 'Lazer', 'Reserva e Metas'] as const;
 export type WalletCategory = typeof incomeCategories[number] | typeof expenseCategories[number];
 
+type Entry = {id: string; kind: 'entry'; category: WalletCategory; description: string; amount: number; dueDate: string};
+type GoalPayment = {id: string; kind: 'goal-pay'; goalId: string; effectiveDate: string; amount: number}
+  & ({entry: Entry} | {entryId: string});
 export type WalletOperation =
+  | ReserveOperation
+  | GoalPayment
   | {id: string; kind: 'opening'; amount: number; referenceDate: string; confirmed: boolean}
-  | {id: string; kind: 'entry'; category: WalletCategory; description: string; amount: number; dueDate: string}
+  | Entry
   | {id: string; kind: 'settle'; entryId: string; effectiveDate: string}
   | {id: string; kind: 'cancel'; entryId: string}
   | {id: string; kind: 'undo'; settlementId: string}
-  | {id: string; kind: 'reverse'; settlementId: string; amount: number; effectiveDate: string; reason: 'estorno' | 'reembolso'};
+  | {id: string; kind: 'reverse'; settlementId: string; amount: number; effectiveDate: string; reason: 'estorno' | 'reembolso'; goalDestination?: ReserveDestination | 'goal'};
 
 type Operation<K extends WalletOperation['kind']> = Extract<WalletOperation, {kind: K}>;
-type Settlement = {operation: Operation<'settle'>; reversed: Cents; undone: boolean};
+type Settlement = {operation: Operation<'settle'>; reversed: Cents; undone: boolean; goalId?: string};
 export type WalletEntry = {operation: Operation<'entry'>; cancelled: boolean; settlement?: Settlement};
 export type WalletMovement = {
   operation: Operation<'settle' | 'reverse'>;
   entry: Operation<'entry'>;
   effect: Cents;
   undone: boolean;
+  goalId?: string;
 };
-
-export class WalletRuleError extends Error {}
-
-function invalid(message: string): never {
-  throw new WalletRuleError(message);
-}
 
 export function isIncome(category: WalletCategory): boolean {
   return category === 'Salário' || category === 'Extra';
 }
 
-function requiredText(value: unknown): string {
-  if (typeof value !== 'string' || value.trim() === '') invalid('Informe um identificador ou texto válido.');
-  return value;
+export function isReserveOperation(operation: WalletOperation): boolean {
+  return operation.kind.startsWith('goal-') || operation.kind === 'reserve-transfer' ||
+    (operation.kind === 'reverse' && operation.goalDestination !== undefined);
+}
+
+export function requiresCurrentDate(operation: WalletOperation): boolean {
+  return operation.kind === 'reserve-transfer' || operation.kind === 'goal-close' || operation.kind === 'goal-pay';
 }
 
 export function walletObject(value: unknown): Record<string, unknown> {
@@ -65,21 +73,40 @@ export function validateWalletOperation(value: unknown): WalletOperation {
     case 'reverse':
       if (o.reason !== 'estorno' && o.reason !== 'reembolso') invalid('Informe o tipo da reversão.');
       return {id, kind: o.kind, settlementId: requiredText(o.settlementId), amount: positiveCents(o.amount as number),
-        effectiveDate: civilDate(o.effectiveDate as string), reason: o.reason};
+        effectiveDate: civilDate(o.effectiveDate as string), reason: o.reason,
+        ...(o.goalDestination === undefined ? {} : {
+          goalDestination: o.goalDestination === 'goal' ? 'goal' : reserveDestination(o.goalDestination),
+        })};
+    case 'goal-pay': {
+      const payment = {id, kind: o.kind, goalId: requiredText(o.goalId),
+        effectiveDate: civilDate(o.effectiveDate as string), amount: positiveCents(o.amount as number)} as const;
+      if (o.entry === undefined) return {...payment, entryId: requiredText(o.entryId)};
+      if (o.entryId !== undefined) invalid('Escolha uma compra direta ou um lançamento existente.');
+      const rawEntry = walletObject(o.entry);
+      if (rawEntry.kind !== 'entry') invalid('Dados da compra direta incompatíveis com o pagamento.');
+      const entry = validateWalletOperation(rawEntry);
+      if (entry.kind !== 'entry' || entry.amount !== payment.amount || entry.dueDate !== payment.effectiveDate ||
+          isIncome(entry.category)) invalid('Dados da compra direta incompatíveis com o pagamento.');
+      return {...payment, entry};
+    }
     default:
-      return invalid('Tipo de operação da carteira inválido.');
+      return validateReserveOperation(o, id);
   }
 }
 
 export function validateWalletOperationDate(operation: WalletOperation, today: string): void {
   const limit = civilDate(today);
   if (operation.kind === 'opening' && operation.referenceDate > limit) invalid('A data de referência não pode estar no futuro.');
+  if (requiresCurrentDate(operation) && 'effectiveDate' in operation && operation.effectiveDate !== limit) {
+    invalid('A data mudou. Descarte a tentativa pendente e revise uma nova operação.');
+  }
   if ('effectiveDate' in operation && civilDate(operation.effectiveDate) > limit) invalid('A data efetiva não pode estar no futuro.');
 }
 
 export function validateWalletPeriod(operation: WalletOperation, current: ReturnType<typeof projectWallet>): void {
   if (operation.kind === 'opening' && operation.referenceDate !== current.opening?.referenceDate &&
-      current.movements.some(movement => movement.operation.effectiveDate < operation.referenceDate)) {
+      (current.movements.some(movement => movement.operation.effectiveDate < operation.referenceDate) ||
+       current.reserveEvents.some(({operation: event}) => event.effectiveDate < operation.referenceDate))) {
     invalid('A referência sobrepõe movimentações existentes. Escolha uma data até a primeira movimentação.');
   }
   if ('effectiveDate' in operation && current.opening && operation.effectiveDate < current.opening.referenceDate) {
@@ -107,13 +134,38 @@ export function projectWallet(history: readonly WalletOperation[]) {
   const ids = new Set<string>();
   let opening: Operation<'opening'> | undefined;
 
+  const reserve = reserveProjection();
+  let running = 0;
+  const useId = (id: string) => {
+    if (ids.has(id)) invalid('Histórico contém um identificador repetido.');
+    ids.add(id);
+  };
+  const inPeriod = (date: string) => !opening || date >= opening.referenceDate;
+  function settle(operation: Operation<'settle'>, entry: WalletEntry, goalId?: string) {
+    const settlement = {operation, reversed: cents(0), undone: false, goalId};
+    const effect = cents(isIncome(entry.operation.category) ? entry.operation.amount : -entry.operation.amount);
+    const movement = {operation, entry: entry.operation, effect, undone: false, goalId};
+    entry.settlement = settlement;
+    settlements.set(operation.id, {entry, settlement, movement});
+    movements.push(movement);
+    if (inPeriod(operation.effectiveDate)) running += effect;
+  }
+
   for (const operation of history) {
-    if (ids.has(operation.id)) invalid('Histórico contém um identificador repetido.');
-    ids.add(operation.id);
+    useId(operation.id);
+    if (isReserveOperation(operation) && 'effectiveDate' in operation && !inPeriod(operation.effectiveDate)) {
+      invalid('A movimentação da reserva não pode anteceder o saldo inicial.');
+    }
     switch (operation.kind) {
       case 'opening':
         if (opening && !operation.confirmed) invalid('Confirme a alteração do saldo inicial.');
+        if (reserve.events.some(event => event.operation.effectiveDate < operation.referenceDate) ||
+            movements.some(m => m.goalId && m.operation.effectiveDate < operation.referenceDate)) {
+          invalid('A referência sobrepõe movimentações de reserva existentes.');
+        }
         opening = operation;
+        running = movements.reduce((sum, move) => !move.undone && inPeriod(move.operation.effectiveDate)
+          ? sum + move.effect : sum, operation.amount);
         break;
       case 'entry':
         entries.set(operation.id, {operation, cancelled: false});
@@ -122,16 +174,21 @@ export function projectWallet(history: readonly WalletOperation[]) {
       case 'settle': {
         const entry = entries.get(operation.entryId);
         if (!entry || entry.cancelled || entry.settlement) invalid('A operação exige um lançamento pendente.');
-        if (operation.kind === 'cancel') {
-          entry.cancelled = true;
-          break;
+        if (operation.kind === 'cancel') entry.cancelled = true;
+        else settle(operation, entry);
+        break;
+      }
+      case 'goal-pay': {
+        const entryId = 'entry' in operation ? operation.entry.id : operation.entryId;
+        if ('entry' in operation) {
+          useId(entryId);
+          entries.set(entryId, {operation: operation.entry, cancelled: false});
         }
-        const settlement = {operation, reversed: cents(0), undone: false};
-        const effect = cents(isIncome(entry.operation.category) ? entry.operation.amount : -entry.operation.amount);
-        const movement = {operation, entry: entry.operation, effect, undone: false};
-        entry.settlement = settlement;
-        settlements.set(operation.id, {entry, settlement, movement});
-        movements.push(movement);
+        const entry = entries.get(entryId);
+        if (!entry || entry.cancelled || entry.settlement || isIncome(entry.operation.category) ||
+            entry.operation.amount !== operation.amount) invalid('A meta só pode quitar integralmente uma despesa pendente.');
+        reserve.spend(operation.goalId, operation.amount);
+        settle({id: operation.id, kind: 'settle', entryId, effectiveDate: operation.effectiveDate}, entry, operation.goalId);
         break;
       }
       case 'undo':
@@ -140,19 +197,30 @@ export function projectWallet(history: readonly WalletOperation[]) {
         if (!original || original.settlement.undone) invalid('A operação exige uma baixa ativa.');
         const {entry, settlement, movement} = original;
         if (operation.kind === 'undo') {
+          if (settlement.goalId) invalid('Use a reversão vinculada para uma baixa paga por meta.');
           if (settlement.reversed !== 0) invalid('A baixa já possui reversões vinculadas.');
           settlement.undone = true;
           movement.undone = true;
           entry.settlement = undefined;
+          if (inPeriod(movement.operation.effectiveDate)) running -= movement.effect;
           break;
         }
         if (operation.effectiveDate < settlement.operation.effectiveDate) invalid('A reversão não pode anteceder a baixa.');
         if (operation.amount > subtractCents(entry.operation.amount, settlement.reversed)) invalid('O valor excede o disponível para reversão.');
+        if (settlement.goalId && operation.goalDestination) {
+          reserve.refund(settlement.goalId, operation.goalDestination, operation.amount);
+        } else if (settlement.goalId || operation.goalDestination) {
+          invalid('Confira o destino da reversão e o vínculo com a meta original.');
+        }
         settlement.reversed = addCents(settlement.reversed, operation.amount);
-        movements.push({operation, entry: entry.operation,
-          effect: cents(isIncome(entry.operation.category) ? -operation.amount : operation.amount), undone: false});
+        const effect = cents(isIncome(entry.operation.category) ? -operation.amount : operation.amount);
+        movements.push({operation, entry: entry.operation, effect, undone: false, goalId: settlement.goalId});
+        if (inPeriod(operation.effectiveDate)) running += effect;
         break;
       }
+      default:
+        if (operation.kind === 'goal-create') useId(operation.goalId);
+        reserve.apply(operation, running);
     }
   }
 
@@ -167,5 +235,6 @@ export function projectWallet(history: readonly WalletOperation[]) {
     else if (isIncome(m.entry.category)) income = addCents(income, m.effect);
     else expenses = subtractCents(expenses, m.effect);
   }
-  return {opening, entries: [...entries.values()], movements, balance, income, expenses, adjustments};
+  return {opening, entries: [...entries.values()], movements, balance: reserve.free(balance), patrimony: balance,
+    ...reserve.figures(), reserveEvents: reserve.events, income, expenses, adjustments};
 }

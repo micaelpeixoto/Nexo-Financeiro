@@ -6,7 +6,7 @@ import {
   type WalletAttempt, type WalletRecord, type WalletStore,
 } from '../application/wallet-store.ts';
 import {
-  entryStatus, isIncome, expenseCategories, incomeCategories, projectWallet, settlementTiming,
+  entryStatus, isIncome, isReserveOperation, expenseCategories, incomeCategories, projectWallet, settlementTiming,
   type WalletCategory, type WalletEntry, type WalletOperation,
 } from '../domain/wallet.ts';
 
@@ -14,6 +14,8 @@ export type WalletScreen = 'inicio' | 'extrato' | 'novo';
 
 type Draft<T extends WalletOperation = WalletOperation> = T extends WalletOperation ? Omit<T, 'id'> : never;
 const operationLabels: Record<WalletOperation['kind'], string> = {
+  'goal-create': 'Criar meta', 'goal-edit': 'Editar meta', 'goal-close': 'Encerrar meta',
+  'goal-pay': 'Pagamento com meta', 'reserve-transfer': 'Movimentação de reserva',
   opening: 'Saldo inicial', entry: 'Novo lançamento', settle: 'Baixa', cancel: 'Cancelamento', undo: 'Desfazer baixa', reverse: 'Reversão',
 };
 
@@ -88,16 +90,18 @@ function EntryForm({today, locked, submit}: {
   </section>;
 }
 
-function EntryDetails({entry, history, today, locked, submit}: {
-  entry: WalletEntry; history: readonly WalletOperation[]; today: ReturnType<typeof todayLocal>;
+function EntryDetails({entry, history, today, locked, submit, onMetas}: {
+  onMetas: (entryId?: string) => void; entry: WalletEntry; history: readonly WalletOperation[]; today: ReturnType<typeof todayLocal>;
   locked: boolean; submit: (draft: Draft) => void;
 }) {
   const {operation, settlement} = entry;
   const [action, setAction] = useState<'settle' | 'reverse' | 'cancel' | 'undo'>();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, [operation.id]);
-  const settlements = history.filter(o => o.kind === 'settle' && o.entryId === operation.id).map(o => o.id);
-  const actions = history.filter(o => ('entryId' in o && o.entryId === operation.id) ||
+  const linksEntry = (o: WalletOperation) => ('entryId' in o && o.entryId === operation.id) ||
+    (o.kind === 'goal-pay' && 'entry' in o && o.entry.id === operation.id);
+  const settlements = history.filter(o => (o.kind === 'settle' || o.kind === 'goal-pay') && linksEntry(o)).map(o => o.id);
+  const actions = history.filter(o => linksEntry(o) ||
     ('settlementId' in o && settlements.includes(o.settlementId)));
   return <section className="wallet-card" aria-label="Detalhes do lançamento">
     <h3 tabIndex={-1} ref={heading}>{operation.description}</h3>
@@ -113,15 +117,16 @@ function EntryDetails({entry, history, today, locked, submit}: {
     <ul className="wallet-audit" aria-label="Histórico do lançamento">{actions.map(o => {
       const label = o.kind === 'settle' ? `${settlementTiming(operation, o.effectiveDate)} · ${brDate(o.effectiveDate)}` :
         o.kind === 'reverse' ? `${o.reason} · ${formatBRL(o.amount)} · ${brDate(o.effectiveDate)}` :
-        o.kind === 'undo' ? 'Baixa desfeita' : 'Lançamento cancelado';
+        o.kind === 'goal-pay' ? 'Baixa financiada por meta' : o.kind === 'undo' ? 'Baixa desfeita' : 'Lançamento cancelado';
       return <li key={o.id}>{label}</li>;
     })}</ul>
     {!entry.cancelled && <div className="wallet-actions">
       {settlement ? <>
-        {!settlement.reversed && <button disabled={locked} onClick={() => setAction('undo')}>Desfazer baixa</button>}
-        {settlement.reversed < operation.amount && <button disabled={locked} onClick={() => setAction('reverse')}>Estornar ou reembolsar</button>}
+        {!settlement.goalId && !settlement.reversed && <button disabled={locked} onClick={() => setAction('undo')}>Desfazer baixa</button>}
+        {settlement.reversed < operation.amount && <button disabled={locked} onClick={() => settlement.goalId ? onMetas(operation.id) : setAction('reverse')}>Estornar ou reembolsar</button>}
       </> : <>
         <button disabled={locked} onClick={() => setAction('settle')}>Dar baixa</button>
+        {!isIncome(operation.category) && <button disabled={locked} onClick={() => onMetas(operation.id)}>Pagar com meta</button>}
         <button disabled={locked} onClick={() => setAction('cancel')}>Cancelar pendência</button>
       </>}
     </div>}
@@ -155,9 +160,9 @@ function EntryDetails({entry, history, today, locked, submit}: {
   </section>;
 }
 
-export function WalletPanel({screen, openStore, onNavigate, context}: {
+export function WalletPanel({screen, openStore, onNavigate, context, onMetas, active: screenActive}: {
   context: import('../application/read-sample.ts').UserContext;
-  screen: WalletScreen; openStore: () => Promise<WalletStore>; onNavigate: (screen: WalletScreen) => void;
+  active: boolean; onMetas: (entryId?: string) => void; screen: WalletScreen; openStore: () => Promise<WalletStore>; onNavigate: (screen: WalletScreen) => void;
 }) {
   const [record, setRecord] = useState<WalletRecord>();
   const [selected, select] = useState<string>();
@@ -174,6 +179,8 @@ export function WalletPanel({screen, openStore, onNavigate, context}: {
   const today = todayLocal();
 
   useEffect(() => {
+    setLoaded(false);
+    if (!screenActive) return;
     let active = true;
     let connection: WalletStore | undefined;
     async function load() {
@@ -195,7 +202,7 @@ export function WalletPanel({screen, openStore, onNavigate, context}: {
     }
     void load();
     return () => { active = false; store.current = undefined; connection?.close(); };
-  }, [context, openStore, generation]);
+  }, [context, openStore, generation, screenActive]);
 
   function reconnect() {
     setLoaded(false);
@@ -209,9 +216,9 @@ export function WalletPanel({screen, openStore, onNavigate, context}: {
     setBusy(true);
     setFeedback({text: 'Gravando…'});
     try {
-      if (prepare) await connection.prepare(context, request, todayLocal());
+      if (prepare) await connection.prepare(context, request, todayLocal);
       setAttempt(request);
-      const response = await connection.confirm(context, request, todayLocal());
+      const response = await connection.confirm(context, request, todayLocal);
       const confirmed = validateWalletConfirmation(response.record, request, record);
       verified.current = confirmed;
       setRecord(confirmed);
@@ -265,7 +272,10 @@ export function WalletPanel({screen, openStore, onNavigate, context}: {
   return <>
     {feedback && <p className={feedback.error ? 'wallet-error' : 'wallet-feedback'}
       role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
-    {recovery && attempt && details && !busy && <section className="wallet-card" aria-labelledby="wallet-attempt-title">
+    {recovery && attempt && isReserveOperation(attempt.operation) && !busy &&
+      <section className="wallet-card"><p role="status">Há uma tentativa da tela Reserva e Metas.</p>
+        <button type="button" onClick={() => onMetas()}>Revisar em Metas</button></section>}
+    {recovery && attempt && !isReserveOperation(attempt.operation) && details && !busy && <section className="wallet-card" aria-labelledby="wallet-attempt-title">
       <h2 id="wallet-attempt-title">Recuperação de operação</h2>
       <p>{attempt.operation.kind === 'reverse' ? (attempt.operation.reason === 'estorno' ? 'Estorno' : 'Reembolso') : operationLabels[attempt.operation.kind]} · Tentativa de {brDate(attempt.submittedOn)}</p>
       <dl className="wallet-summary recovery-summary">
@@ -330,14 +340,14 @@ export function WalletPanel({screen, openStore, onNavigate, context}: {
               {' · Vence em '}{brDate(entry.operation.dueDate)}</small>
           </button>
         </li>)}</ul>}
-      {detail && <EntryDetails key={[detail.operation.id, detail.cancelled, detail.settlement?.operation.id, detail.settlement?.reversed].join(':')}
+      {detail && <EntryDetails onMetas={onMetas} key={[detail.operation.id, detail.cancelled, detail.settlement?.operation.id, detail.settlement?.reversed].join(':')}
         entry={detail} history={record?.operations ?? []} today={today} locked={locked} submit={submit} />}
       {!!projected.movements.length && <>
         <h3>Movimentações por data efetiva</h3>
         <ul className="wallet-audit">{[...projected.movements].sort((a,b) => b.operation.effectiveDate.localeCompare(a.operation.effectiveDate)).map(m =>
           <li key={m.operation.id}>
             <strong>{m.operation.kind === 'reverse' ? m.operation.reason : m.undone ? 'Baixa desfeita' : 'Baixa'} · {m.entry.description}</strong>
-            <span>{brDate(m.operation.effectiveDate)} · {m.undone ? 'Sem efeito no saldo' : formatBRL(m.effect)}
+            <span>{brDate(m.operation.effectiveDate)} · {m.goalId && 'Meta · '}{m.undone ? 'Sem efeito no saldo' : formatBRL(m.effect)}
               {projected.opening && m.operation.effectiveDate < projected.opening.referenceDate && ' · Fora da apuração'}</span>
           </li>)}</ul>
       </>}
