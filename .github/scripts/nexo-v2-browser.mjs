@@ -130,6 +130,80 @@ export async function checkChromeReadiness(cdp, report, budget = 15_000) {
   report.status = 'aprovado';
 }
 
+const reserveSnapshot = `(() => {
+  const panel = document.querySelector('.reserve-panel');
+  const title = panel?.querySelector('h2');
+  const summary = panel?.firstElementChild;
+  const status = summary?.querySelector('[role="status"]')?.textContent.trim();
+  const form = panel?.querySelector('form');
+  const active = document.activeElement;
+  const selected = document.querySelector('nav button[aria-current="page"]');
+  return {
+    documentFocused: document.hasFocus(),
+    visibility: document.visibilityState,
+    activeElement: active && {
+      tag: active.tagName,
+      label: active.getAttribute('aria-label'),
+      text: active === document.body ? null : active.textContent.trim().slice(0, 100),
+    },
+    navigation: selected?.getAttribute('aria-label') ?? null,
+    heading: document.querySelector('main h1')?.textContent.trim() ?? null,
+    panelMounted: Boolean(panel),
+    title: title?.textContent.trim() ?? null,
+    titleFocused: Boolean(title && active === title),
+    storageRead: summary?.querySelector('.reserve-balances') ? 'validada'
+      : status === 'Dados indisponíveis.' ? 'indisponível' : panel ? 'aguardando' : 'não iniciada',
+    storageStatus: status ?? null,
+    formPresent: Boolean(form),
+    formEnabled: Boolean(form?.querySelector('fieldset:enabled')),
+    enterEvents: window.__nexoMetasEnter ?? [],
+    alerts: [...(panel?.querySelectorAll('[role="alert"]') ?? [])].map(element => element.textContent.trim().slice(0, 240)),
+  };
+})()`;
+
+const isActiveDocument = state => state.documentFocused && state.visibility === 'visible';
+const activationCheck = ['documento ativo e visível', isActiveDocument];
+
+export const reserveChecks = [
+  activationCheck,
+  ['navegação selecionada', state => state.navigation === 'Metas' && state.heading === 'Reserva e Metas'],
+  ['montagem do painel', state => state.panelMounted && state.title === 'Resumo patrimonial'],
+  ['foco no título', state => state.titleFocused],
+  ['leitura do armazenamento', state => state.storageRead === 'validada'],
+  ['presença do formulário', state => state.formPresent],
+  ['habilitação do formulário', state => state.formEnabled],
+];
+
+export async function waitForReserveChecks(read, report, checks, {budget = 10_000, now = Date.now, sleep = delay} = {}) {
+  const started = now();
+  const deadline = started + budget;
+  const steps = checks.map(([name]) => ({name, satisfied: false, firstSatisfiedMs: null}));
+  report.steps = steps;
+  do {
+    const state = await read();
+    report.last = state;
+    const elapsed = now() - started;
+    for (const [index, [, criterion]] of checks.entries()) {
+      const step = steps[index];
+      step.satisfied = Boolean(criterion(state));
+      if (step.satisfied && step.firstSatisfiedMs === null) step.firstSatisfiedMs = elapsed;
+    }
+    const pending = steps.filter(step => !step.satisfied).map(step => step.name);
+    report.pending = pending;
+    if (!pending.length) return state;
+    const remaining = deadline - now();
+    if (remaining <= 0) break;
+    await sleep(Math.min(100, remaining));
+  } while (now() < deadline);
+  throw new Error(`Prazo excedido em Metas: ${report.pending.join(', ')}`);
+}
+
+export async function activateReservePage(send, read, report, timing = {}) {
+  await send('Page.bringToFront');
+  report.command = 'Page.bringToFront';
+  await waitForReserveChecks(read, report, [activationCheck], {budget: 2_000, ...timing});
+}
+
 async function main() {
   const [executable, evidence, runnerTemp] = process.argv.slice(2);
   const origin = 'http://127.0.0.1:3001';
@@ -248,13 +322,15 @@ async function main() {
     result.screenshot = screenshot;
   }
 
-  async function checkReserve(send, other, width, name, result) {
+  async function checkReserve(send, other, readReserve, width, name, result) {
     async function evaluate(expression) {
       const response = await send('Runtime.evaluate', {expression, returnByValue: true});
-      assert.equal(response.exceptionDetails, undefined, 'Falha ao testar Reserva e Metas');
+      const exception = response.exceptionDetails;
+      assert.equal(exception, undefined, exception?.exception?.description ?? exception?.text ?? 'Falha ao testar Reserva e Metas');
       return response.result.value;
     }
     async function waitFor(expression, label) {
+      result.reserveFlow.lastCondition = label;
       const deadline = Date.now() + 10_000;
       do {
         if (await evaluate(expression)) return;
@@ -267,15 +343,28 @@ async function main() {
       await send('Input.dispatchKeyEvent', {...event, type: 'rawKeyDown'});
       await send('Input.dispatchKeyEvent', {...event, type: 'keyUp'});
     }
+    const {reserveFlow} = result;
+    reserveFlow.lastCondition = 'foco no botão Metas antes do Enter';
     const navigationFocused = await evaluate(`(() => {
       const button = document.querySelector('nav button[aria-label="Metas"]:enabled');
+      window.__nexoMetasEnter = [];
+      for (const type of ['keydown', 'keyup']) {
+        document.addEventListener(type, event => {
+          window.__nexoMetasEnter.push({type, key: event.key, trusted: event.isTrusted,
+            target: event.target?.getAttribute?.('aria-label') ?? event.target?.tagName ?? null});
+        }, {capture: true, passive: true, once: true});
+      }
       button?.focus();
       return !!button && document.activeElement === button;
     })()`);
-    assert.ok(navigationFocused, 'Navegação Metas indisponível por teclado');
+    reserveFlow.beforeEnter = await readReserve();
+    assert.ok(navigationFocused && isActiveDocument(reserveFlow.beforeEnter),
+      'O botão Metas não recebeu foco em um documento ativo');
+    reserveFlow.lastCondition = 'Enter e carregamento de Metas';
     await key('Enter', 'Enter', 13);
-    await waitFor(`document.activeElement?.textContent === 'Resumo patrimonial' &&
-      !!document.querySelector('.reserve-panel form fieldset:enabled')`, 'montagem e foco de Metas');
+    reserveFlow.afterEnter = await readReserve();
+    reserveFlow.arrival = {};
+    await waitForReserveChecks(readReserve, reserveFlow.arrival, reserveChecks);
     await key('Tab', 'Tab', 9);
     assert.equal(await evaluate('document.activeElement?.type'), 'month', 'Ordem de foco incorreta');
     const goalsBefore = await evaluate(`document.querySelectorAll('.reserve-goals li').length`);
@@ -375,6 +464,13 @@ async function main() {
     result.fontFailures = state.fontFailures;
     const send = (method, params) => cdp(method, params, sessionId);
 
+    const readReserve = async () => {
+      const response = await send('Runtime.evaluate', {expression: reserveSnapshot, returnByValue: true});
+      const exception = response.exceptionDetails;
+      if (exception) throw new Error(exception.exception?.description ?? exception.text);
+      return response.result.value;
+    };
+
     try {
       ({browserContextId} = await cdp('Target.createBrowserContext'));
       ({targetId} = await cdp('Target.createTarget', {url: 'about:blank', browserContextId}));
@@ -411,23 +507,35 @@ async function main() {
       assert.deepEqual(state.errors, [], 'Erros em JavaScript ou carregamento de recursos locais');
 
       await capture(send, screenshot, result);
+      result.reserveFlow = {lastCondition: 'preparar aba auxiliar', beforeAuxiliary: await readReserve()};
       const {targetId: auxiliaryId} = await cdp('Target.createTarget', {url: 'about:blank', browserContextId});
       const {sessionId: auxiliarySession} = await cdp('Target.attachToTarget', {targetId: auxiliaryId, flatten: true});
       const other = (method, params) => cdp(method, params, auxiliarySession);
       const auxiliaryNavigation = await other('Page.navigate', {url: origin + '/'});
       assert.equal(auxiliaryNavigation.errorText, undefined, 'Falha ao abrir a aba auxiliar');
       await waitForSnapshot(other, origin, {});
-      await checkReserve(send, other, width, screenshot, result);
+      result.reserveFlow.afterAuxiliary = await readReserve();
+      result.reserveFlow.lastCondition = 'reativar aba principal';
+      result.reserveFlow.activation = {};
+      await activateReservePage(send, readReserve, result.reserveFlow.activation);
+      await checkReserve(send, other, readReserve, width, screenshot, result);
       assertWalletStorage((await send('Runtime.evaluate', {expression: 'window.__nexoWalletStorage', returnByValue: true})).result.value);
       assert.deepEqual(state.errors, [], 'Erro observado durante a captura');
     } catch (error) {
       primaryError = error;
       result.failedWithInfrastructure = Boolean(fatalError);
-      if (sessionId && !fatalError && !result.screenshot) {
+      if (sessionId && !fatalError) {
         try {
-          await capture(send, screenshot, result);
+          const failedCapture = {};
+          await capture(send, `falha-${screenshot}`, failedCapture);
+          result.failureScreenshot = failedCapture.screenshot;
         } catch (captureError) {
-          secondaryErrors.push({operation: 'captura parcial', width, blockFonts, ...errorDetails(captureError)});
+          secondaryErrors.push({operation: 'captura da falha', width, blockFonts, ...errorDetails(captureError)});
+        }
+        try {
+          result.failureState = await readReserve();
+        } catch (inspectionError) {
+          result.failureInspectionError = errorDetails(inspectionError);
         }
       }
       throw primaryError;
