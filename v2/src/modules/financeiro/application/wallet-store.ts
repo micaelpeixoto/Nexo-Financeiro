@@ -1,11 +1,11 @@
 import {previewUserId} from './installment-preview.ts';
 import type {UserContext} from './read-sample.ts';
 import {civilDate} from '../../../shared/dates/civil-date.ts';
-import {projectWallet, validateWalletOperation, validateWalletOperationDate, validateWalletPeriod, walletObject, type WalletOperation} from '../domain/wallet.ts';
+import {isReserveOperation, projectWallet, validateWalletOperation, validateWalletOperationDate, validateWalletPeriod, walletObject, type WalletOperation} from '../domain/wallet.ts';
 
 export interface WalletRecord {
   readonly ownerId: string;
-  readonly schemaVersion: 1;
+  readonly schemaVersion: 1 | 2;
   readonly revision: number;
   readonly operations: readonly WalletOperation[];
 }
@@ -14,15 +14,15 @@ export interface WalletStore {
   find(context: UserContext): Promise<WalletRecord | undefined>;
   dispatch(context: UserContext, operation: WalletOperation, expectedRevision: number, today: string): Promise<WalletRecord>;
   recover(context: UserContext): Promise<{record: WalletRecord | undefined; attempt: WalletAttempt | undefined}>;
-  prepare(context: UserContext, attempt: WalletAttempt, today: string): Promise<void>;
-  confirm(context: UserContext, attempt: WalletAttempt, today: string): Promise<{record: WalletRecord; alreadyConfirmed: boolean}>;
+  prepare(context: UserContext, attempt: WalletAttempt, today: string | (() => string)): Promise<void>;
+  confirm(context: UserContext, attempt: WalletAttempt, today: string | (() => string)): Promise<{record: WalletRecord; alreadyConfirmed: boolean}>;
   dismiss(context: UserContext, attempt: WalletAttempt): Promise<'confirmed' | 'discarded'>;
   close(): void;
 }
 
 export interface WalletAttempt {
   readonly ownerId: string;
-  readonly schemaVersion: 1;
+  readonly schemaVersion: 1 | 2;
   readonly expectedRevision: number;
   readonly submittedOn: string;
   readonly operation: WalletOperation;
@@ -41,7 +41,7 @@ export function validateWalletRecord(value: unknown, ownerId: string): WalletRec
   return validateStoredData(() => {
     const r = walletObject(value);
     if (r.ownerId !== ownerId) throw new WalletStoreError('invalid-data', 'Titularidade da carteira incompatível.');
-    if (r.schemaVersion !== 1) throw new WalletStoreError('incompatible-version', 'Versão do registro de carteira incompatível.');
+    if (r.schemaVersion !== 1 && r.schemaVersion !== 2) throw new WalletStoreError('incompatible-version', 'Versão do registro de carteira incompatível.');
     const revision = r.revision;
     if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1 ||
         !Array.isArray(r.operations) || r.operations.length !== revision) {
@@ -50,7 +50,11 @@ export function validateWalletRecord(value: unknown, ownerId: string): WalletRec
     const operations = Array.from(r.operations, validateWalletOperation);
     // Calendar ordering is intrinsic to the record; the current device clock is for new writes.
     projectWallet(operations);
-    return {ownerId, schemaVersion: 1, revision, operations};
+    if ((r.schemaVersion === 2) !== operations.some(isReserveOperation)) {
+      throw new WalletStoreError(r.schemaVersion === 2 ? 'incompatible-version' : 'invalid-data',
+        'O formato do histórico diverge das operações de reserva.');
+    }
+    return {ownerId, schemaVersion: r.schemaVersion, revision, operations};
   });
 }
 
@@ -66,7 +70,7 @@ export function validateWalletAttempt(value: unknown, ownerId: string): WalletAt
   return validateStoredData(() => {
     const item = walletObject(value);
     if (item.ownerId !== ownerId) throw new WalletStoreError('invalid-data', 'Titularidade da tentativa incompatível.');
-    if (item.schemaVersion !== 1) throw new WalletStoreError('incompatible-version', 'Versão da tentativa incompatível.');
+    if (item.schemaVersion !== 1 && item.schemaVersion !== 2) throw new WalletStoreError('incompatible-version', 'Versão da tentativa incompatível.');
     const expectedRevision = item.expectedRevision;
     if (typeof expectedRevision !== 'number' || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 ||
         expectedRevision === Number.MAX_SAFE_INTEGER) {
@@ -75,7 +79,10 @@ export function validateWalletAttempt(value: unknown, ownerId: string): WalletAt
     const submittedOn = civilDate(item.submittedOn as string);
     const operation = validateWalletOperation(item.operation);
     validateWalletOperationDate(operation, submittedOn);
-    return {ownerId, schemaVersion: 1, expectedRevision, submittedOn, operation};
+    if (item.schemaVersion !== (isReserveOperation(operation) ? 2 : 1)) {
+      throw new WalletStoreError('invalid-data', 'O formato da tentativa diverge da operação.');
+    }
+    return {ownerId, schemaVersion: item.schemaVersion, expectedRevision, submittedOn, operation};
   });
 }
 
@@ -86,7 +93,7 @@ export function matchWalletAttempt(stored: unknown, attempt: WalletAttempt): voi
 }
 
 function sameOperation(left: WalletOperation, right: WalletOperation) {
-  return JSON.stringify(left) === JSON.stringify(right);
+  return JSON.stringify(validateWalletOperation(left)) === JSON.stringify(validateWalletOperation(right));
 }
 
 export function walletAttemptStatus(record: WalletRecord | undefined, attempt: WalletAttempt): 'pending' | 'confirmed' | 'conflict' {
@@ -117,18 +124,48 @@ function extendsWalletHistory(record?: WalletRecord, previous?: WalletRecord): b
 function describeAttempt(record: WalletRecord | undefined, attempt: WalletAttempt) {
   const {operation, expectedRevision, ownerId} = attempt;
   const history = record?.operations.slice(0, expectedRevision) ?? [];
-  const prefix = expectedRevision ? {ownerId, schemaVersion: 1, revision: expectedRevision, operations: history} : undefined;
+  const prefix = expectedRevision ? {ownerId, schemaVersion: history.some(isReserveOperation) ? 2 : 1, revision: expectedRevision, operations: history} : undefined;
   // Resolve the operation as it was requested, including when another tab has since advanced the revision.
   const result = applyWalletOperation({userId: ownerId}, prefix, operation, expectedRevision, attempt.submittedOn);
   if (!result.changed) throw new WalletStoreError('invalid-data', 'Identificador já presente antes da tentativa.');
-  const settlement = 'settlementId' in operation
-    ? history.find(item => item.kind === 'settle' && item.id === operation.settlementId) : undefined;
-  const entryId = settlement?.kind === 'settle' ? settlement.entryId : 'entryId' in operation ? operation.entryId : undefined;
-  const entry = operation.kind === 'entry' ? operation : history.find(item => item.id === entryId);
-  if (operation.kind !== 'opening' && entry?.kind !== 'entry') {
+  const before = projectWallet(history);
+  const related = 'settlementId' in operation
+    ? before.movements.find(movement => movement.operation.kind === 'settle' && movement.operation.id === operation.settlementId)
+    : undefined;
+  const settlement = related?.operation.kind === 'settle' ? related.operation : undefined;
+  const entryId = 'entryId' in operation ? operation.entryId : undefined;
+  const entry = operation.kind === 'entry' ? operation :
+    operation.kind === 'goal-pay' && 'entry' in operation ? operation.entry :
+    related?.entry ?? before.entries.find(item => item.operation.id === entryId)?.operation;
+  if (operation.kind !== 'opening' && !isReserveOperation(operation) && !entry) {
     throw new WalletStoreError('invalid-data', 'Lançamento vinculado à tentativa indisponível.');
   }
-  return {entry: entry?.kind === 'entry' ? entry : undefined, settlement: settlement?.kind === 'settle' ? settlement : undefined};
+  if (!isReserveOperation(operation)) return {entry, settlement};
+  const after = projectWallet(result.record.operations);
+  const goalId = 'goalId' in operation ? operation.goalId : related?.goalId;
+  const goal = after.goals.find(goal => goal.id === goalId);
+  const movement = (() => {
+    switch (operation.kind) {
+      case 'reserve-transfer': {
+        const routes = {
+          save: ['free', 'reserve'], withdraw: ['reserve', 'free'], contribute: ['free', 'goal'],
+          allocate: ['reserve', 'goal'], 'return-to-reserve': ['goal', 'reserve'],
+        } as const;
+        const [origin, destination] = routes[operation.transfer];
+        return {origin, destination, amount: operation.amount} as const;
+      }
+      case 'goal-pay':
+        return {origin: 'goal', destination: 'expense', amount: operation.amount} as const;
+      case 'reverse':
+        return {origin: 'reversal', destination: operation.goalDestination, amount: operation.amount} as const;
+      case 'goal-close':
+        return {origin: 'goal', destination: operation.destination,
+          amount: before.goals.find(item => item.id === operation.goalId)!.balance} as const;
+      default:
+        return undefined;
+    }
+  })();
+  return {entry, settlement, goal, after, movement};
 }
 
 export function validateWalletRecovery(value: unknown, ownerId: string, previous?: WalletRecord) {
@@ -182,5 +219,6 @@ export function applyWalletOperation(
   validateWalletPeriod(operation, projectWallet(current?.operations ?? []));
   const operations = [...(current?.operations ?? []), operation];
   validateWalletProjection(operations);
-  return {record: {ownerId, schemaVersion: 1, revision: revision + 1, operations}, changed: true};
+  return {record: {ownerId, schemaVersion: current?.schemaVersion === 2 || isReserveOperation(operation) ? 2 : 1,
+    revision: revision + 1, operations}, changed: true};
 }

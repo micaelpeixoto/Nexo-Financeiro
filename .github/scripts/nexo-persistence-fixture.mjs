@@ -76,7 +76,216 @@ const budgetRequest = {id: 'ficticio-config', expectedRevision: 0, submittedOn: 
   month: '2028-03', scope: 'following', plan: {mode: 'fixed', values: {Despesas: 100, Lazer: 200, 'Reserva e Metas': 300}}};
 const nextBudgetRequest = {...budgetRequest, id: 'ficticio-pendente', expectedRevision: 1};
 
+const reserveOwner = {userId: 'ficticio-reserva'};
+const v4db = 'ficticio-cliente-anterior';
+const tablesV4 = [records, 'wallets', 'wallet-attempts', 'budgets'];
+const openAt = name => ({open: (_, version) => indexedDB.open(name, version)});
+const openingReserve = {id: 'inicial', kind: 'opening', amount: 100000, referenceDate: walletDate, confirmed: false};
+const goal = {kind: 'goal-create', id: 'criar-meta', goalId: 'viagem', name: 'Viagem fictícia', target: 20000, effectiveDate: walletDate};
+const funding = {kind: 'reserve-transfer', id: 'guardar-na-meta', goalId: goal.goalId, transfer: 'contribute',
+  amount: 25000, effectiveDate: walletDate};
+const purchase = {kind: 'goal-pay', id: 'compra-em-meta', goalId: goal.goalId, amount: 8000, effectiveDate: walletDate,
+  entry: {...entry, id: 'compra-ficticia-em-meta', amount: 8000, dueDate: walletDate}};
+const reserveAttempt = (operation, expectedRevision) => ({ownerId: reserveOwner.userId, schemaVersion: 2, submittedOn: walletDate,
+  expectedRevision, operation});
+const olderAttempt = {ownerId: reserveOwner.userId, schemaVersion: 1, submittedOn: walletDate, expectedRevision: 1, operation: entry};
+const v4Record = {ownerId: reserveOwner.userId, schemaVersion: 1, revision: 1, operations: [openingReserve]};
+const v4Preview = {ownerId: reserveOwner.userId, schemaVersion: 1, revision: 1, input};
+const v4Budget = {ownerId: reserveOwner.userId, schemaVersion: 1, revision: 0, changes: []};
+let oldWallet;
+let openOldWallet;
+
 const cases = {
+  async independentReserveContexts() {
+    const wallet = await openIndexedDbWallets();
+    const users = [{userId: 'ficticio-reserva-isolado-a'}, {userId: 'ficticio-reserva-isolado-b'}];
+    try {
+      for (const [index, user] of users.entries()) {
+        const amount = index === 0 ? 8_000 : 1_500;
+        await wallet.dispatch(user, openingReserve, 0, walletDate);
+        for (const [revision, operation] of [[1, goal], [2, {...funding, amount}]]) {
+          const attempt = {...reserveAttempt(operation, revision), ownerId: user.userId};
+          await wallet.prepare(user, attempt, walletDate);
+          await wallet.confirm(user, attempt, walletDate);
+          await wallet.dismiss(user, attempt);
+        }
+      }
+      const beforeB = await wallet.find(users[1]);
+      const transfer = {...funding, id: 'meta-para-reserva', transfer: 'return-to-reserve', amount: 4_000};
+      const attempt = {...reserveAttempt(transfer, 3), ownerId: users[0].userId};
+      await wallet.prepare(users[0], attempt, walletDate);
+      equal((await wallet.recover(users[1])).attempt, undefined, 'Tentativa apareceu no outro contexto');
+      await wallet.confirm(users[0], attempt, walletDate);
+      await wallet.dismiss(users[0], attempt);
+      const a = projectWallet((await wallet.find(users[0])).operations);
+      const b = projectWallet((await wallet.find(users[1])).operations);
+      equal([a.goals[0].id, a.goals[0].balance, a.reserve], [goal.goalId, 4_000, 4_000], 'Saldo incorreto no contexto A');
+      equal([b.goals[0].id, b.goals[0].balance, b.reserve], [goal.goalId, 1_500, 0], 'Saldo incorreto no contexto B');
+      equal(await wallet.find(users[1]), beforeB, 'Histórico do outro contexto alterado');
+    } finally { wallet.close(); }
+  },
+
+  async prepareV4Client() {
+    ({openIndexedDbWallets: openOldWallet} = await import('/cliente-v4/v2/src/modules/financeiro/infrastructure/indexeddb-wallets.ts'));
+    oldWallet = await openOldWallet(openAt(v4db));
+    await oldWallet.dispatch(reserveOwner, openingReserve, 0, walletDate);
+    await oldWallet.prepare(reserveOwner, olderAttempt, walletDate);
+    await rawRecord('readwrite', table => table.put(v4Preview), v4db);
+    await rawRecord('readwrite', table => table.put(v4Budget), v4db, 'budgets');
+    equal((await oldWallet.find(reserveOwner)).revision, 1, 'Cliente anterior não carregou a carteira');
+    const raw = await rawOpen(v4db);
+    try { equal(raw.version, 4, 'O código anterior precisa abrir realmente v4'); }
+    finally { raw.close(); }
+  },
+
+  async upgradeReserveFromV4() {
+    const newWallet = await openIndexedDbWallets(openAt(v4db));
+    try {
+      equal(await newWallet.recover(reserveOwner), {record: v4Record, attempt: olderAttempt}, 'Migração alterou carteira ou tentativa');
+      for (const [table, expected] of [[records, v4Preview], ['budgets', v4Budget], ['wallets', v4Record], ['wallet-attempts', olderAttempt]]) {
+        equal(await rawRecord('readonly', store => store.get(reserveOwner.userId), v4db, table), expected, 'Migração regravou dados');
+      }
+      const raw = await rawOpen(v4db);
+      try {
+        equal(raw.version, 5, 'Migração não chegou à v5');
+        equal([...raw.objectStoreNames].sort(), [...tablesV4].sort(), 'Migração alterou as coleções');
+      } finally { raw.close(); }
+      await newWallet.confirm(reserveOwner, olderAttempt, walletDate);
+      await newWallet.dismiss(reserveOwner, olderAttempt);
+      const request = reserveAttempt(goal, 2);
+      await newWallet.prepare(reserveOwner, request, walletDate);
+      await newWallet.confirm(reserveOwner, request, walletDate);
+      equal((await newWallet.find(reserveOwner)).schemaVersion, 2, 'Formato novo não foi gravado');
+    } finally { newWallet.close(); }
+  },
+
+  async rejectV4StaleWrite() {
+    try {
+      await rejects(oldWallet.dispatch(reserveOwner, entry, 1, walletDate), 'closed');
+      await rejects(oldWallet.confirm(reserveOwner, olderAttempt, walletDate), 'closed');
+      await rejects(openOldWallet(openAt(v4db)), 'incompatible-version', 'VersionError');
+      equal((await rawRecord('readonly', table => table.get(reserveOwner.userId), v4db, 'wallets')).revision, 3,
+        'Cliente antigo sobrescreveu a carteira');
+    } finally { oldWallet.close(); }
+  },
+
+  async abortAndBlockReserveUpgrade() {
+    const name = 'ficticio-v4-abortada';
+    const guard = await rawOpen(name, 4, db => tablesV4.forEach(table => db.createObjectStore(table, {keyPath: 'ownerId'})));
+    await rawRecord('readwrite', table => table.put(v4Record), name, 'wallets');
+    let upgrade;
+    try {
+      await rejects(openIndexedDbWallets({open(nameIgnored, version) {
+        upgrade = indexedDB.open(name, version);
+        return upgrade;
+      }}), 'blocked');
+      const rejected = new Promise(resolve => upgrade.addEventListener('error', () => resolve(upgrade.error.name), {once: true}));
+      guard.close();
+      equal(await rejected, 'AbortError', 'A migração bloqueada avançou após o fechamento');
+    } finally { guard.close(); }
+    await rejects(openIndexedDbWallets({open(nameIgnored, version) {
+      const request = indexedDB.open(name, version);
+      request.addEventListener('upgradeneeded', () => {
+        const transaction = request.transaction;
+        const removal = transaction.objectStore('wallets').delete(reserveOwner.userId);
+        removal.onsuccess = () => transaction.abort();
+      });
+      return request;
+    }}), 'storage-failure', 'AbortError');
+    const stillV4 = await rawOpen(name, 4);
+    try { equal(stillV4.version, 4, 'Migração abortada modificou a versão'); }
+    finally { stillV4.close(); }
+    equal(await rawRecord('readonly', table => table.get(reserveOwner.userId), name, 'wallets'), v4Record, 'Aborto perdeu saldo anterior');
+    const invalid = name + '-incompativel';
+    (await rawOpen(invalid, 4, db => tablesV4.forEach(table => db.createObjectStore(table,
+      {keyPath: table === 'budgets' ? 'wrongKey' : 'ownerId'})))).close();
+    await rejects(openIndexedDbWallets(openAt(invalid)), 'incompatible-version');
+    (await rawOpen(invalid, 4)).close();
+  },
+
+  async prepareReservePurchase() {
+    const wallet = await openIndexedDbWallets();
+    try {
+      await wallet.dispatch(reserveOwner, openingReserve, 0, walletDate);
+      for (const [revision, operation] of [[1, goal], [2, funding]]) {
+        const attempt = reserveAttempt(operation, revision);
+        await wallet.prepare(reserveOwner, attempt, walletDate);
+        await wallet.confirm(reserveOwner, attempt, walletDate);
+        await wallet.dismiss(reserveOwner, attempt);
+      }
+      await rejects(wallet.dispatch(reserveOwner, purchase, 3, walletDate), 'conflict');
+      await wallet.prepare(reserveOwner, reserveAttempt(purchase, 3), walletDate);
+      await rejects(wallet.dispatch(reserveOwner, entry, 3, walletDate), 'conflict');
+      equal((await wallet.find(reserveOwner)).revision, 3, 'Preparação de compra alterou a carteira');
+    } finally { wallet.close(); }
+  },
+
+  async confirmReservePurchaseFromOtherTab() {
+    const wallet = await openIndexedDbWallets();
+    const attempt = reserveAttempt(purchase, 3);
+    try {
+      const original = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        const result = original.apply(this, args);
+        if (this.name === 'wallets') result.addEventListener('success', () => this.transaction.abort());
+        return result;
+      };
+      try { await rejects(wallet.confirm(reserveOwner, attempt, walletDate), 'storage-failure'); }
+      finally { IDBObjectStore.prototype.put = original; }
+      equal((await wallet.recover(reserveOwner)).attempt, attempt, 'Aborto apagou tentativa');
+      equal((await wallet.find(reserveOwner)).revision, 3, 'Aborto confirmou parcialmente a compra');
+      const response = await wallet.confirm(reserveOwner, attempt, walletDate);
+      const projection = projectWallet(validateWalletConfirmation(response.record, attempt).operations);
+      equal([projection.balance, projection.savedInGoals, projection.patrimony, projection.movements.length, response.record.revision],
+        [75000, 17000, 92000, 1, 4], 'Compra composta com efeito financeiro incorreto');
+      await rejects(wallet.confirm(reserveOwner, reserveAttempt({...purchase, goalId: 'divergente'}, 3), walletDate), 'conflict');
+      equal(await wallet.find({userId: 'ficticio-reserva-b'}), undefined, 'Operação apareceu em outro contexto');
+      equal(await wallet.dismiss(reserveOwner, attempt), 'confirmed', 'Descarte desfez ou perdeu confirmação de outra aba');
+    } finally { wallet.close(); }
+  },
+
+  async prepareReserveRecovery() {
+    const wallet = await openIndexedDbWallets();
+    try {
+      await wallet.prepare(reserveOwner, reserveAttempt({...funding, id: 'apos-reinicio'}, 4), walletDate);
+    } finally { wallet.close(); }
+  },
+
+  async recoverReserveAfterRestart() {
+    const wallet = await openIndexedDbWallets();
+    try {
+      const attempt = reserveAttempt({...funding, id: 'apos-reinicio'}, 4);
+      const recovered = await wallet.recover(reserveOwner);
+      equal(recovered.attempt, attempt, 'Perdeu tentativa no reinício');
+      equal(recovered.record.revision, 4, 'Reabertura confirmou automaticamente');
+      let expired = false;
+      try { await wallet.confirm(reserveOwner, attempt, () => '2028-03-21'); }
+      catch (error) { expired = error.message.includes('data mudou'); }
+      check(expired, 'A tentativa da véspera pôde ser confirmada');
+      equal(await wallet.dismiss(reserveOwner, attempt), 'discarded', 'Descarte da tentativa vencida falhou');
+      equal((await wallet.confirm(reserveOwner, reserveAttempt(purchase, 3), '2028-03-21')).alreadyConfirmed, true,
+        'Compra já confirmada deixou de ser reconhecida');
+      const close = reserveAttempt({id: 'encerrar-meta', kind: 'goal-close', effectiveDate: '2028-03-21',
+        goalId: goal.goalId, status: 'completed', destination: 'reserve'}, 4);
+      close.submittedOn = '2028-03-21';
+      await wallet.prepare(reserveOwner, close, close.submittedOn);
+      const result = await wallet.confirm(reserveOwner, close, close.submittedOn);
+      equal(projectWallet(result.record.operations).reserve, 17000, 'Encerramento perdeu saldo restante');
+      equal((await wallet.confirm(reserveOwner, reserveAttempt(purchase, 3), '2028-03-22')).alreadyConfirmed,
+        true, 'Revisão posterior alterou a idempotência');
+      await wallet.dismiss(reserveOwner, close);
+      const reversal = reserveAttempt({id: 'devolver-compra', kind: 'reverse', settlementId: purchase.id, amount: 2000,
+        reason: 'reembolso', effectiveDate: '2028-03-22', goalDestination: 'free'}, 5);
+      reversal.submittedOn = '2028-03-22';
+      await wallet.prepare(reserveOwner, reversal, reversal.submittedOn);
+      const reversed = await wallet.confirm(reserveOwner, reversal, reversal.submittedOn);
+      const view = projectWallet(reversed.record.operations);
+      equal([view.patrimony, view.balance, view.reserve, view.goals[0].status], [94000, 77000, 17000, 'completed'],
+        'Reembolso para o saldo livre reabriu a meta ou apurou valores incorretos');
+      await wallet.dismiss(reserveOwner, reversal);
+    } finally { wallet.close(); }
+  },
+
   async migrateBudgetFromV3() {
     const name = 'ficticio-orcamento-v3';
     const tables = [records, 'wallets', 'wallet-attempts'];
@@ -92,7 +301,7 @@ const cases = {
       equal((await budgets.find(A)).revision, 0, 'Orçamento inicial deve estar vazio');
       const raw = await rawOpen(name);
       try {
-        equal(raw.version, 4, 'Banco não avançou para v4');
+        equal(raw.version, 5, 'Banco não avançou para v5');
         equal([...raw.objectStoreNames].sort(), ['budgets', ...tables].sort(), 'Conjuntos migrados divergentes');
       } finally { raw.close(); }
       for (const [index, table] of tables.entries()) {
@@ -391,7 +600,7 @@ const cases = {
       equal(await previews.find(A), preview, 'Gravação da carteira alterou prévia');
       const db = await rawOpen(migration);
       try {
-        equal(db.version, 4, 'Versão após migração incorreta');
+        equal(db.version, 5, 'Versão após migração incorreta');
         equal([...db.objectStoreNames].sort(), ['budgets', records, 'wallet-attempts', 'wallets'], 'Coleções pós-migração incorretas');
       } finally { db.close(); }
     } finally { previews.close(); wallet.close(); }
@@ -416,7 +625,7 @@ const cases = {
       equal(await current.recover(A), {record: wallet, attempt: undefined}, 'Migração v2 alterou a carteira');
       const raw = await rawOpen(name);
       try {
-        equal(raw.version, 4, 'Versão incorreta após migrar a versão 2');
+        equal(raw.version, 5, 'Versão incorreta após migrar a versão 2');
         check(raw.objectStoreNames.contains('wallet-attempts'), 'Store da tentativa não criado');
       } finally { raw.close(); }
     } finally { legacy.close(); current.close(); }
@@ -442,7 +651,7 @@ const cases = {
 
   async seedWallet() {
     const db = await rawOpen(database);
-    try { equal(db.version, 4, 'Instalação nova não abriu na versão 4'); }
+    try { equal(db.version, 5, 'Instalação nova não abriu na versão 5'); }
     finally { db.close(); }
     equal(await wallets.find(A), undefined, 'Carteira nova deveria estar ausente');
     await wallets.dispatch(A, entry, 0, walletDate);
@@ -548,7 +757,7 @@ const cases = {
       // Force a native version-upgrade request while a raw connection refuses
       // to close. The injected factory changes only the requested version.
       await rejects(openStore({open(name) {
-        blockedRequest = indexedDB.open(name, 5);
+        blockedRequest = indexedDB.open(name, 6);
         return blockedRequest;
       }}), 'blocked');
       await rejects(store.find(A), 'closed');
@@ -558,7 +767,7 @@ const cases = {
     } finally { guard.close(); }
     store = await openStore();
     equal((await store.find(A)).revision, 4, 'Upgrade bloqueado alterou os dados');
-    const newer = await rawOpen(database, 5);
+    const newer = await rawOpen(database, 6);
     newer.close();
     await rejects(store.find(A), 'closed');
     await rejects(openStore(), 'incompatible-version');

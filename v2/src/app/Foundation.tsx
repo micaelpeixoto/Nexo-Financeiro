@@ -6,19 +6,23 @@ import {WalletPanel, type WalletScreen} from '../modules/financeiro/presentation
 import {openIndexedDbBudgets} from '../modules/financeiro/infrastructure/indexeddb-budgets';
 import {BudgetPanel, todayLocal} from '../modules/financeiro/presentation/BudgetPanel';
 
-type Screen = WalletScreen | 'orcamento';
+import {ReservePanel} from '../modules/financeiro/presentation/ReservePanel';
+
+type Screen = WalletScreen | 'orcamento' | 'metas';
 const context = {userId: 'carteira-ficticia-v2'};
 const navigation: {label: string; icon: typeof Plus; screen?: Screen; add?: boolean; description?: string}[] = [
   {label: 'Início', icon: LayoutDashboard, screen: 'inicio'},
   {label: 'Extrato', icon: Receipt, screen: 'extrato'},
   {label: 'Adicionar lançamento', icon: Plus, add: true, screen: 'novo'},
   {label: 'Orçamento', icon: PieChart, screen: 'orcamento'},
-  {label: 'Metas', icon: Target, description: 'Reserva e Metas'},
+  {label: 'Metas', icon: Target, screen: 'metas', description: 'Reserva e Metas'},
   {label: 'Mais', icon: Menu},
 ];
 
 export function Foundation() {
   const [screen, setScreen] = useState<Screen>('inicio');
+  const [reserveEntry, setReserveEntry] = useState<string>();
+  const walletScreen = screen !== 'metas' && screen !== 'orcamento';
   const main = useRef<HTMLElement>(null);
   const shouldFocus = useRef(false);
   function navigate(destination: Screen) {
@@ -42,11 +46,15 @@ export function Foundation() {
 
     <main id="inicio" ref={main} className="shell-width wallet">
       <p className="environment-label">Ambiente de desenvolvimento</p>
-      <h1 id="foundation-title" className="text-3xl font-extrabold tracking-tight">{screen === 'orcamento' ? 'Orçamento' : 'Carteira pessoal'}</h1>
-      <div className="wallet-screens" hidden={screen === 'orcamento'} data-current-screen={screen !== 'orcamento' ? '' : undefined}>
-        <WalletPanel screen={screen === 'orcamento' ? 'inicio' : screen} context={context}
-          openStore={openIndexedDbWallets} onNavigate={navigate} />
+      <h1 id="foundation-title" className="text-3xl font-extrabold tracking-tight">{screen === 'orcamento' ? 'Orçamento' : screen === 'metas' ? 'Reserva e Metas' : 'Carteira pessoal'}</h1>
+      <div className="wallet-screens" hidden={!walletScreen} data-current-screen={walletScreen ? '' : undefined}>
+        <WalletPanel screen={walletScreen ? screen : 'inicio'} active={walletScreen} context={context} openStore={openIndexedDbWallets} onNavigate={navigate}
+          onMetas={entryId => { setReserveEntry(entryId); navigate('metas'); }} />
       </div>
+      {screen === 'metas' && <div data-current-screen>
+        <ReservePanel key={reserveEntry ?? 'metas'} context={context} entryId={reserveEntry} onWallet={() => navigate('extrato')}
+          openStore={openIndexedDbWallets} getToday={todayLocal} />
+      </div>}
       {screen === 'orcamento' && <div data-current-screen>
         <BudgetPanel context={context} getToday={todayLocal} openStore={openIndexedDbBudgets} openWallets={openIndexedDbWallets} />
       </div>}
@@ -56,7 +64,7 @@ export function Foundation() {
       <nav aria-label="Navegação principal" className="shell-width grid grid-cols-6">
         {navigation.map(({label, icon: Icon, screen: destination, add, description}) => (
           <button key={label} type="button" disabled={!destination}
-            onClick={() => { if (destination) navigate(destination); }}
+            onClick={() => { if (destination) { setReserveEntry(undefined); navigate(destination); } }}
             aria-current={destination === screen ? 'page' : undefined}
             className={`nav-item${add ? ' nav-add' : ''}${destination === screen ? ' nav-current' : ''}`}
             aria-label={destination ? label : (description ?? label) + ' — indisponível'}>
