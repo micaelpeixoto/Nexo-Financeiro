@@ -372,4 +372,88 @@ O [artefato 15951554801](https://github.com/micaelpeixoto/Nexo-Financeiro/action
 
 Os avisos de Node 20 nas Actions, APIs depreciadas, carregador Vite, D-Bus e `stripTypeScriptTypes` foram não bloqueantes. A validação abrangeu dados fictícios, navegador e persistência local. Dados reais, Android em execução, dispositivos físicos, autenticação, sincronização e recuperação completa por backup seguem fora do escopo validado.
 
-O01–O14 estão aprovados. O15 permanece parcialmente atendido até a integração documental autorizada e a revisão independente final. A 02.5 segue sem início. [Plano e critérios](PLANO_MODERNIZACAO.md#024--orçamento-e-planejamento)
+O01–O15 estão aprovados. A 02.4 foi encerrada após a integração documental pelo [PR #19](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/19), merge `e66794b6a8c08338e8750770918f6462128c8b34`, e a revisão independente final. Esse merge serviu de base para a 02.5. [Plano e critérios](PLANO_MODERNIZACAO.md#024--orçamento-e-planejamento)
+
+## Reserva geral e metas da 02.5
+
+### Implementação e correções
+
+- **RR01–RR08, implementação inicial.** Reserva geral, metas e compras financiadas passaram a compor a projeção do histórico da carteira. A etapa acrescentou a apuração mensal da reserva líquida e a migração para IndexedDB v5 com proteção contra gravações de clientes v4. A revisão inicial registrou 120 testes locais aprovados. [Arquitetura](ARQUITETURA.md#reserva-geral-e-metas-da-025) · [Decisões](DECISOES.md#reserva-geral-e-metas-da-025)
+- **SS01–SS05, correção R01.** Ajustou o verificador de armazenamento para v5, manteve a cobertura do cliente v4, acrescentou releitura explícita e na troca de mês e detalhou a revisão de operações e o saldo residual. A cobertura passou a exercitar confirmação e descarte de outra aba, leitura inválida e recuperação da exibição. A primeira publicação do [PR #20](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/20) passou nas verificações financeiras, de persistência e nos 126 testes oficiais. As seis combinações visuais excederam o prazo na montagem e no foco de Metas.
+- **UU01–UU05 e VV01–VV05, correção R02.** O piloto verificou que a abertura da aba auxiliar tornava o documento principal oculto e sem foco. `Page.bringToFront` restaurou ambos. Os 126 testes oficiais e os nove cenários nativos de reserva e metas passaram. O botão recebeu `keydown` e `keyup` confiáveis de Enter, mas a navegação não avançou nas seis combinações. O observador da R02 só registrava essas transições, deixando indeterminados a geração do caractere, o clique e o cancelamento na emissão anterior.
+- **WW01–WW06 e XX01–XX05, correção R03.** Após preservar a evidência do índice e regularizá-lo nos dois caminhos autorizados, a R03 completou a sequência de Enter via CDP. O `keyDown` passou a levar `text` e `unmodifiedText` com `\r`, seguido por `keyUp` sem texto. O piloto registrou passivamente `keydown`, `keypress`, clique e `keyup`, além de foco, navegação e leitura da aplicação. O workflow passou a conferir a presença da suíte do piloto e a executar seus 11 testes na etapa existente. As correções R01, R02 e R03 identificam revisões da entrega. R01–R15 são critérios de aceite.
+
+| Execução oficial | Job | Resultado |
+|---|---|---|
+| [47607352701](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47607352701) | `145948894612` | Falha visual inicial após aprovação financeira e de persistência. |
+| [47615299510](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47615299510) | `145973958900` | Foco restaurado, com timeout de navegação visual. Persistência nativa e testes aprovados. |
+| [47717877954](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47717877954) | `146298350744` | Sucesso integral da R03 na tentativa 1. |
+
+### Validação oficial e integração da 02.5
+
+O CI da R03 aprovou **39/39 etapas sem ignoradas** e **137/137 testes** (106 da V2, 17 legados, três do verificador e 11 do piloto). Passaram os sete detectores, a instalação congelada, TypeScript com **30 caminhos obrigatórios**, dois builds isolados, coexistência e independência nos dois sentidos, regressões acumuladas de persistência, carteira e orçamento, migração e bloqueio de cliente v4, reinício completo do Chrome com o mesmo perfil, limpeza, integridade do lockfile e dos assets Android e limite e upload das evidências. A execução durou 67 segundos e o job, 64 segundos. [Logs do job](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47717877954/job/146298350744)
+
+| Largura | Fontes permitidas | Fontes bloqueadas |
+|---|---|---|
+| 320 px | Aprovado, 11 Enters e 11 cliques | Aprovado, 11 Enters e 11 cliques |
+| 360 px | Aprovado, 11 Enters e 11 cliques | Aprovado, 11 Enters e 11 cliques |
+| 390 px | Aprovado, 11 Enters e 11 cliques | Aprovado, 11 Enters e 11 cliques |
+
+Os diagnósticos oficiais mostram **66 Enters e 66 cliques nativos confiáveis**, sem duplicidade ou cancelamento. O `keypress` teve código 13 e o clique gerado pelo teclado teve `detail: 0`. As combinações alcançaram Metas, foco no título, leitura validada, formulário habilitado, revisão, confirmação, consulta, recuperação e bloqueio após leitura inválida, sem transbordamento horizontal.
+
+| Cenário | Verificação | Resultado |
+| --- | --- | --- |
+| `independentReserveContexts` | Isolamento entre contextos | Aprovado |
+| `prepareV4Client` | Preparação do cliente v4 e dos registros anteriores | Aprovado |
+| `upgradeReserveFromV4` | Migração v4 → v5 | Aprovado |
+| `rejectV4StaleWrite` | Rejeição da gravação obsoleta do cliente v4 | Aprovado |
+| `abortAndBlockReserveUpgrade` | Aborto e bloqueio da atualização | Aprovado |
+| `prepareReservePurchase` | Preparação de compra com meta | Aprovado |
+| `confirmReservePurchaseFromOtherTab` | Confirmação em outra aba | Aprovado |
+| `prepareReserveRecovery` | Preparação da recuperação | Aprovado |
+| `recoverReserveAfterRestart` | Recuperação após reinício completo | Aprovado |
+
+O [PR #20](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/20) foi integrado por merge convencional em **07/12/2026 às 08h22min58s**, horário de Brasília, após revisão independente e autorização YY01–YY05. O diff final teve **18 arquivos, +1.896/−102**. Os 18 blobs conferiram e só `modernizacao/nexo-v2` avançou.
+
+| Referência | SHA |
+|---|---|
+| Base anterior e primeiro pai | `e66794b6a8c08338e8750770918f6462128c8b34` |
+| HEAD aprovado e segundo pai | `888ceaea484559a4b75f6a1eafeb23e933e4848a` |
+| Merge temporário efetivamente testado | `47ec878351bebbe9d6e07d4a99351afeecb40c9c` |
+| Merge definitivo | [75e8def7c0b2a682730fa6c26b95b6038aaacb8d](https://github.com/micaelpeixoto/Nexo-Financeiro/commit/75e8def7c0b2a682730fa6c26b95b6038aaacb8d) |
+| Árvore comum ao HEAD, ao merge testado e ao definitivo | `03013d6ce122e13eff87bc914cb7cdb54973fbe2` |
+| Main preservada | `586c79d23eae66bdb9129f9427618bd9b70a7fdb` |
+
+### Artefatos e limites das evidências
+
+| Artefato | SHA-256 conferido na cópia local |
+|---|---|
+| [15969648569](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47607352701/artifacts/15969648569) | `9eab4bbd7b5d0e0a1d91df9cd637ad6e2b6a24f2eb6afed8c217717650002a8e` |
+| [15973087189](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47615299510/artifacts/15973087189) | `f82f0eef89775cc34aa272cdfd978463f25c98d573632139461592833000e7f6` |
+| [16015974133](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/47717877954/artifacts/16015974133) | `a485b729eb10fe78c907b0fbcec1c5bb47ce2f79138542dc6b87a666c555d1c5` |
+
+O artefato da R03 contém 24 arquivos, 1.224.380 bytes antes da compactação e 599.551 bytes no ZIP. O GitHub informou expiração em 09/12/2026 às 20h44min11s, horário de Brasília. As cópias locais foram conferidas por SHA-256. A preservação permanente dos três artefatos e o custo adicional efetivo de **R$ 0,00** nas três execuções foram confirmados pelo proprietário.
+
+O Chromium local interrompeu-se na inicialização por restrição do auxiliar SUID. O teste complementar em Chrome gerenciado confirmou uma ativação de botão HTML com Enter. O resultado integral da sequência CDP e dos seis cenários vem do CI oficial. Avisos de Node 20 nas Actions, APIs depreciadas, Vite, D-Bus e `stripTypeScriptTypes` foram não bloqueantes. Os ensaios cobriram navegador, persistência local e contextos fictícios. Dados reais, dispositivos físicos, Android em execução, autenticação, sincronização, reabertura offline da aplicação e recuperação completa por backup seguem sem validação nesta entrega.
+
+### Critérios de saída da 02.5
+
+| Critério | Resultado no escopo verificado |
+|---|---|
+| R01 | Aprovado. Aporte preserva o patrimônio |
+| R02 | Aprovado. Resgate preserva o patrimônio |
+| R03 | Aprovado. Proteção do saldo de origem |
+| R04 | Aprovado. Aporte e saldo da meta |
+| R05 | Aprovado. Realocação preserva o indicador |
+| R06 | Aprovado. Compra atômica e vínculos validados no IndexedDB |
+| R07 | Aprovado. Destino e saldo residual validados na revisão de encerramento |
+| R08 | Aprovado. Indicadores atualizados depois da consulta no piloto oficial |
+| R09 | Aprovado. Percentual indisponível sem receita |
+| R10 | Aprovado. Centavos e limites |
+| R11 | Aprovado. Confirmação por outra aba sem expor confirmação repetida |
+| R12 | Aprovado. Recuperação visual e recuperação nativa após reinício |
+| R13 | Aprovado. Migração v4 → v5, bloqueio do cliente antigo e aborto seguro |
+| R14 | Aprovado. Contextos de reserva independentes |
+| R15 | Parcial. Validação técnica e integração funcional concluídas. Integração documental autorizada e revisão independente final pendentes. |
+
+R01–R14 estão aprovados. A 02.6 permanece sem início. [Plano e estado](PLANO_MODERNIZACAO.md#025--reserva-geral-e-metas)
