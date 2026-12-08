@@ -454,6 +454,47 @@ O Chromium local interrompeu-se na inicialização por restrição do auxiliar S
 | R12 | Aprovado. Recuperação visual e recuperação nativa após reinício |
 | R13 | Aprovado. Migração v4 → v5, bloqueio do cliente antigo e aborto seguro |
 | R14 | Aprovado. Contextos de reserva independentes |
-| R15 | Parcial. Validação técnica e integração funcional concluídas. Integração documental autorizada e revisão independente final pendentes. |
+| R15 | Aprovado após integração documental autorizada pelo PR #21 e revisão independente final. |
 
-R01–R14 estão aprovados. A 02.6 permanece sem início. [Plano e estado](PLANO_MODERNIZACAO.md#025--reserva-geral-e-metas)
+R01–R15 estão aprovados. A 02.5 encerrou após o [PR documental nº 21](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/21), merge `87dd66c9c8364e815d7229176c1f10c1c1bfd220`, e a revisão independente final. [Plano e estado](PLANO_MODERNIZACAO.md#025--reserva-geral-e-metas)
+
+## Parcelamentos e recorrências da 02.6
+
+### Planejamento, implementação e correções
+
+O planejamento CCC01–CCC05 definiu a projeção por período, o histórico único da carteira, o calendário civil e a matriz A26-01–A26-20. A implementação DDD01–DDD08 integrou parcelas e recorrências de despesas à carteira, ao orçamento, à reserva e às metas. O IndexedDB passou da versão 5 para a 6 preservando as quatro coleções e os registros compatíveis.
+
+| Revisão | Ocorrência e resposta |
+|---|---|
+| R01, EEE01–EEE05 | F01 passou a preparar a tentativa no IndexedDB antes de abrir a revisão, habilitando recarga e recuperação com a mesma identidade. F02 completou a revisão dos alvos, valores e intervalos, além do histórico e dos vínculos no extrato. F03 ampliou o piloto com recuperação, concorrência, edição, cancelamento e encerramento acionados pela interface. |
+| R02, FFF01–FFF04 | F04 protegeu os resultados de preparação, confirmação, descarte, erro e finalização quando a conexão de origem é substituída. Testes controlados reproduziram a chegada da revisão 2 após a revisão 3. O Chrome gerenciado demonstrou recuperação de uma confirmação já persistida no IndexedDB sem repetir a escrita. |
+
+A publicação GGG01–GGG05 abriu o [PR nº 22](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/22). Após revisão independente do Nikola e autorização HHH01–HHH05, o PR foi integrado por merge convencional em **08/12/2026 às 16h32min34s, horário de Brasília**.
+
+### Referências da integração e validação oficial
+
+| Referência | SHA |
+|---|---|
+| Base anterior e primeiro pai | `87dd66c9c8364e815d7229176c1f10c1c1bfd220` |
+| HEAD funcional aprovado e segundo pai | `95012fdd13cec7699b48fb38b6b3f3ecf90ef907` |
+| Merge temporário efetivamente testado | `b4bf17999235779362b2de2588428bdcb080b323` |
+| Merge definitivo | `2259ec3b6f4c8e159d136e38f726e2930ea745b0` |
+| Árvore aprovada, publicada, testada e integrada | `32d859330819247c48a8aa25534220346afd8185` |
+| Main preservada | `586c79d23eae66bdb9129f9427618bd9b70a7fdb` |
+
+O diff funcional contém **19 arquivos, +1.854/−104**. O HEAD, o merge temporário e o definitivo têm conteúdo idêntico. Nikola conferiu os 19 blobs, os pais do merge, a árvore e a preservação das referências preexistentes. Somente `modernizacao/nexo-v2` avançou. [Merge definitivo](https://github.com/micaelpeixoto/Nexo-Financeiro/commit/2259ec3b6f4c8e159d136e38f726e2930ea745b0)
+
+- **CI oficial.** Execução **48125257495**, tentativa **1**, job **147686390613**. Duração de 79 segundos e tempo de runner de 76 segundos. **42/42 etapas** aprovadas, zero reprovadas e zero ignoradas. **166/166 testes** aprovados, incluindo 149 da V2 e verificadores e 17 legados. TypeScript integral com 33 caminhos obrigatórios, instalação congelada e dois builds isolados. [Execução](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48125257495) · [Job e logs](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48125257495/job/147686390613)
+- **Navegador.** Seis combinações de 320, 360 e 390 px com fontes permitidas e bloqueadas, cada qual com 34 Enters e 34 cliques nativos no fluxo de séries. Total de **204 Enters e 204 cliques nativos confiáveis** na sequência `keydown → keypress (13) → click → keyup`, com foco e sem duplicidade, cancelamento ou transbordamento horizontal.
+- **Persistência e regressões.** Nove cenários nativos da 02.6 cobriram preparação do cliente v5, migração e bloqueio de escrita antiga, upgrade bloqueado ou abortado, tentativa separada, confirmação entre abas, aborto de baixa e preparação e recuperação após reinício completo do Chrome com o mesmo perfil. Coexistência, independência operacional, limpeza, lockfile e assets Android passaram nas verificações oficiais.
+- **Histórico ambiental.** O auxiliar SUID bloqueou a execução integral do Chromium local. Os ensaios complementares em Chrome gerenciado foram focais. O CI oficial executou e aprovou os cenários que ficaram pendentes localmente. Os registros conservam avisos não bloqueantes das Actions direcionadas a Node 20, APIs depreciadas, configuração legada do Vite, `stripTypeScriptTypes` e D-Bus/UPower.
+
+### Artefato, preservação e saída da 02.6
+
+O [artefato 16195249939](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48125257495/artifacts/16195249939) contém **36 arquivos**, **1.424.428 bytes compactados** e **2.962.443 bytes descompactados**. A integridade do ZIP foi conferida e o SHA-256 local coincidiu com o digest informado pelo GitHub, `609ce63bf8e66d428315c23791fa7f4cd2c2d029ca6bdb8027e600dd0eb372c7`. A expiração registrada é **11/12/2026 às 15h02min49s**, em Brasília. O proprietário confirmou expressamente a preservação permanente do artefato e o custo adicional efetivo de **R$ 0,00**.
+
+Os bundles das fases 00 e 01 estavam acessíveis e passaram em `git bundle verify`. O bundle da fundação 02.1 estava indisponível nesta sessão. Os pacotes de revisão e os artefatos históricos acessíveis foram preservados.
+
+A validação cobre navegador e armazenamento local com dados fictícios. A conferência de Android abrange a integridade dos assets. Autenticação, criptografia, sincronização remota, restauração completa, migração de dados reais, reabertura offline da aplicação e uso em dispositivos físicos permanecem fora das evidências da 02.6.
+
+**A26-01–A26-19 estão aprovados.** A26-20 está parcialmente atendido até a consolidação documental autorizada, sua integração e a revisão independente final do Nikola. A 02.7-B permanece sem início. [Estado e critérios](PLANO_MODERNIZACAO.md#026--parcelamentos-e-recorrências)
