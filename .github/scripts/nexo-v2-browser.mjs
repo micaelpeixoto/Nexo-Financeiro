@@ -1,5 +1,7 @@
 import {reserveBrowserFixture} from './nexo-reserve-browser-fixture.mjs';
 import {assertWalletStorage, instrumentWalletStorage} from './nexo-wallet-probe.mjs';
+const seriesPresent = existsSync('v2/src/modules/financeiro/domain/series.ts');
+const storageVersion = seriesPresent ? 6 : 5;
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
@@ -451,7 +453,7 @@ async function main() {
       document.querySelector('.reserve-goals li:last-child')?.textContent.includes('999.999.999,99')`, 'confirmação da meta');
     const runOther = async (action, goalId) => {
       const response = await other('Runtime.evaluate', {expression:
-        `(${reserveBrowserFixture})(${JSON.stringify(action)}, ${JSON.stringify(goalId)})`,
+        `(${reserveBrowserFixture})(${JSON.stringify(action)}, ${JSON.stringify(goalId)}, ${storageVersion})`,
         awaitPromise: true, returnByValue: true});
       assert.equal(response.exceptionDetails, undefined, JSON.stringify(response.exceptionDetails));
       return response.result.value;
@@ -513,6 +515,257 @@ async function main() {
     result.reserve = {status: 'aprovado', screenshot, keyboard: true, crossTab: true, invalidRead: true};
   }
 
+  async function checkSeries(mainTab, other, width, name, result) {
+    const flow = result.seriesFlow = {inputs: [], checks: {}, lastCondition: 'navegação'};
+    let send = mainTab;
+    async function evaluate(expression, tab = send, awaitPromise = false) {
+      const {result, exceptionDetails} = await tab('Runtime.evaluate', {expression, returnByValue: true, awaitPromise});
+      assert.equal(exceptionDetails, undefined, JSON.stringify(exceptionDetails));
+      return result.value;
+    }
+    async function waitFor(expression, condition) {
+      flow.lastCondition = condition;
+      const until = Date.now() + 5_000;
+      do {
+        const observation = await evaluate(expression);
+        flow.lastObservation = observation ?? null;
+        if (observation) return;
+        await delay(50);
+      } while (Date.now() < until);
+      throw new Error(`Prazo excedido: ${condition}`);
+    }
+    async function enter(elementExpression, label) {
+      flow.lastCondition = label;
+      const activation = {label};
+      flow.inputs.push(activation);
+      activation.before = await evaluate(`(() => {
+        const element = ${elementExpression};
+        element?.focus();
+        window.__nexoSeriesProbe?.stop();
+        window.__nexoSeriesProbe = (${observeEnterActivation})(document);
+        return {enabled: Boolean(element && !element.matches(':disabled')), focused: Boolean(element && element === document.activeElement),
+          activeDocument: document.hasFocus(), visible: document.visibilityState === 'visible'};
+      })()`);
+      assert.ok(Object.values(activation.before).every(Boolean), `Foco real ausente em ${label}`);
+      await dispatchPilotKey(send, 'Enter', 'Enter', 13);
+      const events = activation.events = await evaluate('window.__nexoSeriesProbe.read()');
+      assert.deepEqual(events.map(event => event.type), ['keydown','keypress','click','keyup']);
+      assert.ok(events.every(event => event.trusted && !event.defaultPrevented));
+      assert.equal(events[1].charCode, 13);
+      assert.equal(events[2].detail, 0);
+    }
+    const byText = (label, tag = 'button') =>
+      `[...document.querySelectorAll(${JSON.stringify(tag)})].find(el => el.textContent.trim() === ${JSON.stringify(label)})`;
+    const includes = (selector, value) =>
+      `document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(value)})`;
+    const fixture = action => evaluate(`(${reserveBrowserFixture})(${JSON.stringify(action)}, undefined, ${storageVersion})`, other, true);
+    const review = '#series-review-title, #wallet-attempt-title';
+    const card = heading => `document.querySelector(${JSON.stringify(heading)})?.parentElement`;
+    const reviewText = () => evaluate(`${card(review)}?.textContent`);
+    const atHeading = id => waitFor(`document.activeElement?.id === ${JSON.stringify(id)}`, 'foco em ' + id);
+    const press = (label, action = label) => enter(byText(label), action);
+    const stable = async () => {
+      const {record, attempt} = await fixture('series-state');
+      return {record, attempt};
+    };
+    async function reload(tab) {
+      await tab('Page.reload', {ignoreCache: true});
+      await waitFor(`document.readyState === 'complete' && Boolean(document.querySelector('nav'))`, 'aplicação após recarga');
+      await tab('Page.bringToFront');
+    }
+    async function type(selector, value) {
+      assert.ok(await evaluate(`(() => {
+        const input = document.querySelector(${JSON.stringify(selector)});
+        if (!input || input.matches(':disabled')) return false;
+        input.focus();
+        if (input.type !== 'number') input.select();
+        return true;
+      })()`));
+      if (await evaluate(`document.activeElement.type === 'number'`)) {
+        const controlA = {key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2};
+        await send('Input.dispatchKeyEvent', {...controlA, type: 'rawKeyDown'});
+        await send('Input.dispatchKeyEvent', {...controlA, type: 'keyUp'});
+      }
+      await send('Input.insertText', {text: value});
+    }
+    async function choose(selector, index) {
+      assert.ok(await evaluate(`(() => {
+        const select = document.querySelector(${JSON.stringify(selector)});
+        if (!select || !select.options[${index}]) return false;
+        select.focus();
+        return true;
+      })()`));
+      await dispatchPilotKey(send, 'Home', 'Home', 36);
+      for (let i = 0; i < index; i++) await dispatchPilotKey(send, 'ArrowDown', 'ArrowDown', 40);
+      await waitFor(`document.activeElement?.selectedIndex === ${index}`, 'seleção por teclado');
+    }
+    async function consult(label, expectingInvalid = false) {
+      await press('Consultar carteira', label);
+      if (expectingInvalid) return;
+      await waitFor(`${byText('Consultar carteira')} && !(${byText('Consultar carteira')}).disabled`, 'consulta concluída');
+    }
+    async function create(mode, title) {
+      await enter(`document.querySelector('nav button[aria-label="Adicionar lançamento"]')`, 'abrir ' + mode);
+      await waitFor(`${byText('Criar parcelamento ou recorrência')} && !(${byText('Criar parcelamento ou recorrência')}).disabled`,
+        'formulário de lançamento pronto');
+      await press('Criar parcelamento ou recorrência', 'nova série ' + mode);
+      await atHeading('new-series-title');
+      const form = 'section[aria-labelledby="new-series-title"]';
+      if (mode === 'recorrência') {
+        await choose(`${form} select`, 2);
+        await type(`${form} input[name="start"]`, '29/02/2028');
+      } else await type(`${form} input[name="count"]`, '3');
+      await type(`${form} input[name="description"]`, title);
+      await type(`${form} input[name="amount"]`, mode === 'recorrência' ? '120,00' : '100,01');
+      await press('Revisar série', 'preparar ' + mode);
+      await atHeading('series-review-title');
+      assert.ok((await reviewText()).includes(mode === 'recorrência' ? '28/02/2029' : 'R$ 33,34'));
+      assert.ok(await evaluate(`Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= ${width}`));
+    }
+    async function selectSeries(title) {
+      await waitFor(`[...document.querySelectorAll('#series-picker option')].some(el => el.textContent === ${JSON.stringify(title)})`, 'série no extrato');
+      const option = await evaluate(`[...document.querySelectorAll('#series-picker option')].findIndex(el => el.textContent === ${JSON.stringify(title)})`);
+      await choose('#series-picker', option);
+    }
+    async function occurrence(title, ordinal) {
+      await selectSeries(title);
+      await enter(`document.querySelectorAll('[aria-label="Ocorrências da série"] button')[${ordinal - 1}]`, `selecionar ${title} ${ordinal}`);
+      await waitFor(`Boolean(document.activeElement?.closest('[aria-label="Detalhes do lançamento"]'))`, 'foco nos detalhes');
+    }
+    async function confirm(label, initial = true) {
+      await press(initial ? 'Confirmar série' : 'Confirmar mesma operação', label);
+      await waitFor(`!${card(review)} && ${includes('[role="status"]', 'Alteração confirmada.')}`, 'confirmação concluída');
+    }
+    async function showHistory() {
+      const summary = byText('Histórico da série', 'summary');
+      if (await evaluate(`!(${summary})?.parentElement.open`)) await enter(summary, 'abrir histórico da série');
+      await waitFor(`(${summary})?.parentElement.open`, 'histórico expandido');
+    }
+
+    const parcel = 'Parcelamento fictício';
+    const annual = 'Recorrência anual fictícia';
+    const before = await stable();
+    await create('parcelamento', parcel);
+    const prepared = await stable();
+    assert.equal(prepared.attempt.expectedRevision, before.record.revision);
+    assert.equal(prepared.attempt.operation.description, parcel);
+    assert.deepEqual(prepared.record, before.record);
+    flow.checks.preparacaoSemEfeito = true;
+
+    await reload(mainTab);
+    await atHeading('wallet-attempt-title');
+    assert.deepEqual(await stable(), prepared);
+    assert.ok((await reviewText()).includes(prepared.attempt.operation.id));
+    assert.ok((await reviewText()).includes('R$ 100,01'));
+    const recovered = name.replace('nexo-', 'series-recuperada-');
+    const image = await mainTab('Page.captureScreenshot', {format: 'png'});
+    await writeFile(join(evidence, recovered), Buffer.from(image.data, 'base64'));
+    flow.checks.recuperacaoAntesConfirmar = true;
+
+    await confirm('confirmar após recarregar', false);
+    const created = await stable();
+    assert.equal(created.record.revision, before.record.revision + 1);
+    assert.deepEqual(created.record.operations.at(-1), prepared.attempt.operation);
+    assert.equal(created.attempt, undefined);
+    flow.checks.confirmacaoUnica = true;
+
+    await occurrence(parcel, 1);
+    await press('Dar baixa');
+    await press('Confirmar baixa integral');
+    await waitFor(includes('[aria-label="Detalhes do lançamento"]', 'Baixado'), 'primeira parcela baixada');
+    await occurrence(parcel, 2);
+    await press('Editar somente esta');
+    const changeAmount = 'section[aria-label="Séries de despesas"] input[name="amount"]';
+    await type(changeAmount, '40,00');
+    await press('Revisar alteração da série', 'preparar edição individual');
+    const editDraft = await stable();
+    assert.ok((await reviewText()).includes('R$ 106,67'));
+    await press('Descartar tentativa e voltar à edição', 'descartar e voltar à edição');
+    await waitFor(`!${card(review)} && document.querySelector(${JSON.stringify(changeAmount)})?.value === '40,00'
+      && document.activeElement?.textContent === 'Revisar alteração da série'`, 'rascunho preservado e foco restaurado');
+    assert.deepEqual(await stable(), {record: editDraft.record, attempt: undefined});
+    flow.checks.descarteExplicito = true;
+
+    await press('Revisar alteração da série', 'repreparar edição individual');
+    await atHeading('series-review-title');
+    const edit = await stable();
+    assert.notEqual(edit.attempt.operation.id, editDraft.attempt.operation.id);
+    send = other;
+    await reload(other);
+    await atHeading('wallet-attempt-title');
+    assert.ok((await reviewText()).includes(edit.attempt.operation.id));
+    await confirm('confirmar edição na outra aba', false);
+    send = mainTab;
+    await mainTab('Page.bringToFront');
+    await consult('consultar confirmação da outra aba');
+    await waitFor(includes('[role="status"]', 'A série já foi confirmada em outra aba.'), 'confirmação concorrente reconhecida');
+    const individual = await stable();
+    assert.equal(individual.record.revision, edit.record.revision + 1);
+    assert.deepEqual(individual.record.operations.at(-1), edit.attempt.operation);
+    flow.checks.concorrencia = true;
+    flow.checks.edicaoIndividual = true;
+
+    await occurrence(parcel, 1);
+    await press('Editar futuras pendentes');
+    await type(changeAmount, '35,00');
+    await press('Revisar alteração da série', 'preparar edição coletiva');
+    await atHeading('series-review-title');
+    const groupText = await reviewText();
+    for (const expected of ['Histórico de baixa', 'Exceção individual preservada', 'R$ 108,34']) assert.ok(groupText.includes(expected), expected);
+    await confirm('confirmar edição coletiva');
+    await selectSeries(parcel);
+    const terms = await evaluate(`[...document.querySelectorAll('[aria-label="Ocorrências da série"] button')].map(button => button.textContent)`);
+    for (const [index, value] of ['33,34', '40,00', '35,00'].entries()) assert.ok(terms[index].includes(value));
+    flow.checks.edicaoColetiva = true;
+    flow.checks.preservacao = true;
+
+    await occurrence(parcel, 3);
+    await press('Cancelar somente esta');
+    await press('Revisar alteração da série', 'preparar cancelamento');
+    await atHeading('series-review-title');
+    assert.ok((await reviewText()).includes('R$ 73,34'));
+    await confirm('confirmar cancelamento');
+    await selectSeries(parcel);
+    await showHistory();
+    for (const value of ['Criação da série', 'Edição individual', 'Edição coletiva', 'Cancelamento individual']) {
+      assert.ok(await evaluate(includes('ol[aria-label="Histórico da série"]', value)), value);
+    }
+    flow.checks.cancelamento = true;
+    flow.checks.historico = true;
+
+    await create('recorrência', annual);
+    await confirm('confirmar recorrência');
+    await occurrence(annual, 1);
+    await press('Encerrar recorrência');
+    await press('Revisar alteração da série', 'preparar encerramento');
+    await atHeading('series-review-title');
+    const closing = await reviewText();
+    assert.ok(closing.includes('Sem total definido') && closing.includes('sem término definido'));
+    assert.ok(!closing.includes('9999'));
+    await confirm('confirmar encerramento');
+    await selectSeries(annual);
+    assert.ok(await evaluate(includes('section[aria-label="Séries de despesas"]', 'Recorrência encerrada')));
+    flow.checks.encerramento = true;
+    const screenshot = name.replace('nexo-', 'series-');
+    const {data} = await mainTab('Page.captureScreenshot', {format: 'png'});
+    await writeFile(join(evidence, screenshot), Buffer.from(data, 'base64'));
+
+    const valid = await stable();
+    await fixture('corrupt');
+    await consult('consultar leitura inválida', true);
+    await waitFor(includes('[role="status"]', 'Carteira indisponível.'), 'bloqueio por leitura inválida');
+    assert.ok(await evaluate(`!document.querySelector('#series-picker') && !${card(review)}`));
+    await enter(`document.querySelector('nav button[aria-label="Adicionar lançamento"]')`, 'verificar gravação bloqueada');
+    await waitFor(`document.querySelector('button:disabled') && (${byText('Criar parcelamento ou recorrência')})?.disabled`, 'formulário bloqueado');
+    await fixture('restore');
+    await press('Reconectar armazenamento', 'restaurar leitura válida');
+    await waitFor(`(${byText('Criar parcelamento ou recorrência')})?.disabled === false`, 'formulário restaurado');
+    assert.deepEqual(await stable(), valid);
+    flow.checks.leituraInvalida = true;
+    assert.ok(await evaluate(`Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= ${width}`));
+    result.series = {status: 'aprovado', screenshot, recovered};
+  }
+
   async function check({width, blockFonts, screenshot}, result) {
     let browserContextId;
     let targetId;
@@ -558,7 +811,7 @@ async function main() {
       assert.equal(actual.disabled, 1);
       assert.ok(actual.budgetEnabled, 'Orçamento deve estar habilitado');
       assert.equal(actual.balance, 'R$ 0,00');
-      assertWalletStorage(actual.storageAccesses);
+      assertWalletStorage(actual.storageAccesses, storageVersion);
       if (blockFonts) {
         assert.ok(state.fontFailures.some(failure => failure.blockedReason === 'inspector'),
           'Bloqueio da fonte externa não observado');
@@ -578,7 +831,8 @@ async function main() {
       result.reserveFlow.activation = {};
       await activateReservePage(send, readReserve, result.reserveFlow.activation);
       await checkReserve(send, other, readReserve, width, screenshot, result);
-      assertWalletStorage((await send('Runtime.evaluate', {expression: 'window.__nexoWalletStorage', returnByValue: true})).result.value);
+      if (seriesPresent) await checkSeries(send, other, width, screenshot, result);
+      assertWalletStorage((await send('Runtime.evaluate', {expression: 'window.__nexoWalletStorage', returnByValue: true})).result.value, storageVersion);
       assert.deepEqual(state.errors, [], 'Erro observado durante a captura');
     } catch (error) {
       primaryError = error;

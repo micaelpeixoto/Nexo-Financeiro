@@ -1,12 +1,13 @@
-import {useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
+import {SeriesCreateForm, SeriesList, SeriesReview} from './SeriesPanel.tsx';
+import {useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
 import {formatBRL, parseBRLCents, subtractCents} from '../../../shared/money/money.ts';
 import {civilDate, formatBrazilianDate, parseBrazilianDate} from '../../../shared/dates/civil-date.ts';
 import {
-  validateWalletAttempt, validateWalletConfirmation, validateWalletRecovery, walletAttemptStatus,
+  runWalletConfirmation, matchWalletAttempt, walletOperationVersion, validateWalletAttempt, validateWalletConfirmation, validateWalletRecovery, walletAttemptStatus,
   type WalletAttempt, type WalletRecord, type WalletStore,
 } from '../application/wallet-store.ts';
 import {
-  entryStatus, isIncome, isReserveOperation, expenseCategories, incomeCategories, projectWallet, settlementTiming,
+  entryStatus, isIncome, isReserveOperation, isSeriesOperation, expenseCategories, incomeCategories, projectWallet, settlementTiming,
   type WalletCategory, type WalletEntry, type WalletOperation,
 } from '../domain/wallet.ts';
 
@@ -16,6 +17,9 @@ type Draft<T extends WalletOperation = WalletOperation> = T extends WalletOperat
 const operationLabels: Record<WalletOperation['kind'], string> = {
   'goal-create': 'Criar meta', 'goal-edit': 'Editar meta', 'goal-close': 'Encerrar meta',
   'goal-pay': 'Pagamento com meta', 'reserve-transfer': 'Movimentação de reserva',
+  'series-create': 'Criar série', 'series-edit': 'Editar ocorrência', 'series-cancel': 'Cancelar ocorrência',
+  'series-edit-future': 'Editar futuras pendentes', 'series-cancel-future': 'Cancelar futuras pendentes',
+  'series-end': 'Encerrar recorrência',
   opening: 'Saldo inicial', entry: 'Novo lançamento', settle: 'Baixa', cancel: 'Cancelamento', undo: 'Desfazer baixa', reverse: 'Reversão',
 };
 
@@ -105,10 +109,16 @@ function EntryDetails({entry, history, today, locked, submit, onMetas}: {
     ('settlementId' in o && settlements.includes(o.settlementId)));
   return <section className="wallet-card" aria-label="Detalhes do lançamento">
     <h3 tabIndex={-1} ref={heading}>{operation.description}</h3>
-    <p>{operation.category} · {entryStatus(entry, today)}</p>
+    <p>{operation.category} · {entryStatus(entry, today)}{entry.series &&
+      (entry.series.total ? ` · Parcela ${entry.series.ordinal} de ${entry.series.total}` : ` · Ocorrência ${entry.series.ordinal}`)}</p>
     <dl className="wallet-summary">
       <div><dt>Valor</dt><dd>{formatBRL(operation.amount)}</dd></div>
       <div><dt>Vencimento</dt><dd>{brDate(operation.dueDate)}</dd></div>
+      {entry.series && <>
+        <div><dt>ID da série</dt><dd>{entry.series.id}</dd></div>
+        <div><dt>Vencimento nominal</dt><dd>{brDate(entry.series.nominalDate)}</dd></div>
+        <div><dt>ID da ocorrência</dt><dd>{entry.operation.id}</dd></div>
+      </>}
       {settlement && <>
         <div><dt>Data efetiva</dt><dd>{brDate(settlement.operation.effectiveDate)}</dd></div>
         <div><dt>Prazo</dt><dd>{settlementTiming(operation, settlement.operation.effectiveDate)}</dd></div>
@@ -117,8 +127,11 @@ function EntryDetails({entry, history, today, locked, submit, onMetas}: {
     <ul className="wallet-audit" aria-label="Histórico do lançamento">{actions.map(o => {
       const label = o.kind === 'settle' ? `${settlementTiming(operation, o.effectiveDate)} · ${brDate(o.effectiveDate)}` :
         o.kind === 'reverse' ? `${o.reason} · ${formatBRL(o.amount)} · ${brDate(o.effectiveDate)}` :
-        o.kind === 'goal-pay' ? 'Baixa financiada por meta' : o.kind === 'undo' ? 'Baixa desfeita' : 'Lançamento cancelado';
-      return <li key={o.id}>{label}</li>;
+        o.kind === 'goal-pay' ? `Baixa financiada por meta · ${formatBRL(o.amount)} · ${brDate(o.effectiveDate)}` : o.kind === 'undo' ? 'Baixa desfeita' : 'Lançamento cancelado';
+      return <li key={o.id}>{label}
+        {entry.series && <span>Operação {o.id}{'settlementId' in o && ` · Baixa vinculada ${o.settlementId}`}
+          {o.kind === 'goal-pay' && ` · Meta ${o.goalId}`}</span>}
+      </li>;
     })}</ul>
     {!entry.cancelled && <div className="wallet-actions">
       {settlement ? <>
@@ -127,7 +140,7 @@ function EntryDetails({entry, history, today, locked, submit, onMetas}: {
       </> : <>
         <button disabled={locked} onClick={() => setAction('settle')}>Dar baixa</button>
         {!isIncome(operation.category) && <button disabled={locked} onClick={() => onMetas(operation.id)}>Pagar com meta</button>}
-        <button disabled={locked} onClick={() => setAction('cancel')}>Cancelar pendência</button>
+        {!entry.series && <button disabled={locked} onClick={() => setAction('cancel')}>Cancelar pendência</button>}
       </>}
     </div>}
     {action === 'settle' && !settlement && !entry.cancelled &&
@@ -171,14 +184,50 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, ac
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [details, setDetails] = useState<ReturnType<typeof validateWalletRecovery>['details']>();
+  const [creatingSeries, setCreatingSeries] = useState(false);
+  const [reviewId, setReviewId] = useState<string>();
+  const opener = useRef<HTMLElement | null>(null);
+  const restoreFocus = useRef(false);
+  const attemptTitle = useRef<HTMLHeadingElement>(null);
   const [attempt, setAttempt] = useState<WalletAttempt>();
-  const [feedback, setFeedback] = useState<{text: string; error?: boolean}>();
-  const store = useRef<WalletStore | undefined>(undefined);
+  useEffect(() => {
+    if (loaded && !busy && attempt && isSeriesOperation(attempt.operation)) attemptTitle.current?.focus();
+  }, [loaded, busy, attempt]);
+  useEffect(() => {
+    if (!loaded || busy || attempt || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    const origin = opener.current;
+    if (origin?.isConnected && !origin.matches(':disabled') && origin.getClientRects().length) origin.focus();
+    else document.querySelector<HTMLElement>('#series-picker, #ledger-title, #new-title')?.focus();
+  }, [loaded, busy, attempt]);
+  const [feedback, setFeedback] = useState<{text: string; error?: boolean; pending?: boolean}>();
+  const store = useRef<{connection: WalletStore} | undefined>(undefined);
+  const view = useRef<object>({});
   const verified = useRef<WalletRecord | undefined>(undefined);
+  const knownAttempt = useRef<WalletAttempt | undefined>(undefined);
   const running = useRef(false);
   const today = todayLocal();
 
-  useEffect(() => {
+  function applySnapshot(snapshot: ReturnType<typeof validateWalletRecovery>) {
+    knownAttempt.current = snapshot.attempt;
+    verified.current = snapshot.record;
+    setRecord(snapshot.record);
+    setDetails(snapshot.details);
+    setAttempt(snapshot.attempt);
+    setReviewId(id => id === snapshot.attempt?.operation.id ? id : undefined);
+    setLoaded(true);
+  }
+
+  useLayoutEffect(() => {
+    view.current = {};
+    restoreFocus.current = false;
+  }, [screen, screenActive]);
+
+  useLayoutEffect(() => {
+    running.current = false;
+    restoreFocus.current = false;
+    setBusy(false);
+    setFeedback(previous => previous?.pending ? undefined : previous);
     setLoaded(false);
     if (!screenActive) return;
     let active = true;
@@ -189,12 +238,13 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, ac
         if (!active) { connection.close(); return; }
         const snapshot = validateWalletRecovery(await connection.recover(context), context.userId, verified.current);
         if (!active) return;
-        store.current = connection;
-        verified.current = snapshot.record;
-        setRecord(snapshot.record);
-        setDetails(snapshot.details);
-        setAttempt(snapshot.attempt);
-        setLoaded(true);
+        store.current = {connection};
+        const previous = knownAttempt.current;
+        if (previous && isSeriesOperation(previous.operation) && previous.operation.id !== snapshot.attempt?.operation.id) {
+          const confirmed = walletAttemptStatus(snapshot.record, previous) === 'confirmed';
+          setFeedback({text: confirmed ? 'A série já foi confirmada em outra aba.' : 'A tentativa anterior não está mais pendente.'});
+        }
+        applySnapshot(snapshot);
       } catch (error) {
         connection?.close();
         if (active) setFeedback({text: message(error), error: true});
@@ -209,64 +259,139 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, ac
     setGeneration(i => i + 1);
   }
 
-  async function dispatch(request: WalletAttempt, prepare: boolean) {
-    if (!store.current || running.current) return;
-    const connection = store.current;
+  async function prepareSeries(request: WalletAttempt) {
+    const session = store.current;
+    if (!loaded || !session || running.current) return;
+    const {connection} = session;
     running.current = true;
     setBusy(true);
-    setFeedback({text: 'Gravando…'});
+    setFeedback(undefined);
     try {
-      if (prepare) await connection.prepare(context, request, todayLocal);
-      setAttempt(request);
-      const response = await connection.confirm(context, request, todayLocal);
-      const confirmed = validateWalletConfirmation(response.record, request, record);
-      verified.current = confirmed;
-      setRecord(confirmed);
-      setFeedback({text: response.alreadyConfirmed ? 'A operação já estava confirmada. O histórico foi preservado.' : 'Alteração confirmada.'});
-      if (request.operation.kind === 'entry') {
-        select(request.operation.id);
-        onNavigate('extrato');
+      await connection.prepare(context, request, todayLocal);
+      if (store.current !== session) return;
+      const snapshot = validateWalletRecovery(await connection.recover(context), context.userId, verified.current);
+      if (store.current !== session) return;
+      if (snapshot.attempt?.operation.id === request.operation.id) {
+        matchWalletAttempt(snapshot.attempt, request);
+        setReviewId(request.operation.id);
+      } else {
+        const confirmed = walletAttemptStatus(snapshot.record, request) === 'confirmed';
+        setFeedback({text: confirmed ? 'A série já foi confirmada em outra aba.' :
+          'A tentativa não está mais disponível. Consulte a carteira antes de revisar novamente.', error: !confirmed});
+        restoreFocus.current = true;
       }
-      if (request.operation.kind === 'opening') setOpeningOpen(false);
-      await connection.dismiss(context, request);
-      setAttempt(undefined);
+      applySnapshot(snapshot);
     } catch (error) {
+      if (store.current !== session) return;
       setFeedback({text: message(error), error: true});
       reconnect();
     } finally {
-      running.current = false;
-      setBusy(false);
+      if (store.current === session) {
+        running.current = false;
+        setBusy(false);
+      }
     }
   }
 
+  function dispatch(request: WalletAttempt, prepare: boolean) {
+    const session = store.current;
+    if (!loaded || !session || running.current) return;
+    const initialView = view.current;
+    running.current = true;
+    setBusy(true);
+    setFeedback({text: 'Gravando…', pending: true});
+    void runWalletConfirmation(session.connection, context, request, prepare, todayLocal,
+      {current: () => store.current === session, sameView: () => view.current === initialView}, {
+        prepared() {
+          knownAttempt.current = request;
+          setAttempt(request);
+        },
+        confirmed(response, sameView) {
+          const confirmed = validateWalletConfirmation(response.record, request, verified.current);
+          verified.current = confirmed;
+          setRecord(confirmed);
+          setFeedback({text: response.alreadyConfirmed ? 'A operação já estava confirmada. O histórico foi preservado.' : 'Alteração confirmada.'});
+          if (!sameView) return;
+          if (request.operation.kind === 'entry') {
+            select(request.operation.id);
+            onNavigate('extrato');
+          }
+          if (request.operation.kind === 'series-create') {
+            setCreatingSeries(false);
+            onNavigate('extrato');
+          }
+          if (request.operation.kind === 'opening') setOpeningOpen(false);
+        },
+        dismissed(sameView) {
+          knownAttempt.current = undefined;
+          setAttempt(undefined);
+          setDetails(undefined);
+          setReviewId(undefined);
+          restoreFocus.current = sameView && isSeriesOperation(request.operation);
+        },
+        failed(error) {
+          setFeedback({text: message(error), error: true});
+          reconnect();
+        },
+        finished() {
+          running.current = false;
+          setBusy(false);
+        },
+      });
+  }
+
   async function dismiss(request: WalletAttempt) {
-    if (!store.current || running.current) return;
+    const session = store.current;
+    if (!loaded || !session || running.current) return;
+    const {connection} = session;
     running.current = true;
     setBusy(true);
     try {
-      const outcome = await store.current.dismiss(context, request);
-      setFeedback({text: outcome === 'confirmed' ? 'A operação já estava confirmada. A movimentação permanece no histórico.' : 'Tentativa descartada.'});
+      const outcome = await connection.dismiss(context, request);
+      if (store.current !== session) return;
+      const snapshot = validateWalletRecovery(await connection.recover(context), context.userId, verified.current);
+      if (store.current !== session) return;
+      const confirmed = outcome === 'confirmed' || walletAttemptStatus(snapshot.record, request) === 'confirmed';
+      restoreFocus.current = isSeriesOperation(request.operation);
+      applySnapshot(snapshot);
+      setFeedback({text: confirmed ? 'A operação já estava confirmada. A movimentação permanece no histórico.' : 'Tentativa descartada.'});
     } catch (error) {
+      if (store.current !== session) return;
       setFeedback({text: message(error), error: true});
-    } finally {
       reconnect();
-      running.current = false;
-      setBusy(false);
+    } finally {
+      if (store.current === session) {
+        running.current = false;
+        setBusy(false);
+      }
     }
   }
 
   function submit(draft: Draft) {
     if (!loaded || running.current || attempt) return;
+    const operation = {...draft, id: crypto.randomUUID()} as WalletOperation;
     const request = validateWalletAttempt({
-      ownerId: context.userId, schemaVersion: 1, operation: {...draft, id: crypto.randomUUID()},
+      ownerId: context.userId, schemaVersion: walletOperationVersion(operation), operation,
       expectedRevision: record?.revision ?? 0, submittedOn: todayLocal(),
     }, context.userId);
+    if (isSeriesOperation(operation)) {
+      validateWalletRecovery({record, attempt: request}, context.userId);
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      void prepareSeries(request);
+      return;
+    }
     void dispatch(request, true);
   }
 
   const projected = projectWallet(loaded ? record?.operations ?? [] : []);
-  const detail = projected.entries.find(entry => entry.operation.id === selected);
+  const detail = selected ? projected.findEntry(selected) : undefined;
   const recovery = loaded && attempt ? walletAttemptStatus(record, attempt) : undefined;
+  let recoveryDateError: string | undefined;
+  if (recovery === 'pending' && details?.series && 'reviewedOn' in details.series.operation) {
+    try { details.series.before.seriesReview(details.series.operation, today); }
+    catch (error) { recoveryDateError = message(error); }
+  }
+  const initialSeriesReview = recovery === 'pending' && Boolean(details?.series) && attempt?.operation.id === reviewId;
   const locked = !loaded || busy || Boolean(attempt);
 
   return <>
@@ -275,9 +400,12 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, ac
     {recovery && attempt && isReserveOperation(attempt.operation) && !busy &&
       <section className="wallet-card"><p role="status">Há uma tentativa da tela Reserva e Metas.</p>
         <button type="button" onClick={() => onMetas()}>Revisar em Metas</button></section>}
-    {recovery && attempt && !isReserveOperation(attempt.operation) && details && !busy && <section className="wallet-card" aria-labelledby="wallet-attempt-title">
-      <h2 id="wallet-attempt-title">Recuperação de operação</h2>
+    {recovery && attempt && !isReserveOperation(attempt.operation) && details && !busy && <section className="wallet-card" aria-labelledby={initialSeriesReview ? 'series-review-title' : 'wallet-attempt-title'}>
+      <h2 id={initialSeriesReview ? 'series-review-title' : 'wallet-attempt-title'} ref={attemptTitle} tabIndex={-1}>
+        {initialSeriesReview ? 'Revisão da série' : 'Recuperação de operação'}
+      </h2>
       <p>{attempt.operation.kind === 'reverse' ? (attempt.operation.reason === 'estorno' ? 'Estorno' : 'Reembolso') : operationLabels[attempt.operation.kind]} · Tentativa de {brDate(attempt.submittedOn)}</p>
+      {details.series && <SeriesReview {...details.series} />}
       <dl className="wallet-summary recovery-summary">
         {details.entry && <>
           <div><dt>Lançamento</dt><dd>{details.entry.description}</dd></div>
@@ -299,10 +427,12 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, ac
       <p>{recovery === 'confirmed' ? 'A operação já consta no histórico.' :
         recovery === 'conflict' ? 'A carteira mudou. Revise o histórico antes de descartar a tentativa.' :
           'A operação aguarda confirmação.'}</p>
+      {recoveryDateError && <p className="wallet-error" role="alert">{recoveryDateError}</p>}
       <div className="wallet-actions">
-        {recovery === 'pending' && <button disabled={busy} onClick={() => void dispatch(attempt, false)}>Confirmar mesma operação</button>}
+        {recovery === 'pending' && <button disabled={busy || Boolean(recoveryDateError)} onClick={() => void dispatch(attempt, false)}>{initialSeriesReview ? 'Confirmar série' : 'Confirmar mesma operação'}</button>}
         <button disabled={busy} onClick={() => void dismiss(attempt)}>
-          {recovery === 'confirmed' ? 'Concluir recuperação' : 'Descartar tentativa'}
+          {recovery === 'confirmed' ? 'Concluir recuperação' :
+            initialSeriesReview ? 'Descartar tentativa e voltar à edição' : 'Descartar tentativa'}
         </button>
       </div>
     </section>}
@@ -328,10 +458,18 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, ac
         {openingOpen && <OpeningForm opening={projected.opening} today={today} locked={locked} submit={submit} />}
       </section>
     </>}
-    {screen === 'novo' && <EntryForm today={today} locked={locked} submit={submit} />}
+    {screen === 'novo' && <>
+      <button type="button" disabled={locked} onClick={() => setCreatingSeries(value => !value)}>
+        {creatingSeries ? 'Voltar ao lançamento simples' : 'Criar parcelamento ou recorrência'}
+      </button>
+      {creatingSeries ? <SeriesCreateForm today={today} locked={locked} submit={submit} />
+        : <EntryForm today={today} locked={locked} submit={submit} />}
+    </>}
     {screen === 'extrato' && <section className="wallet-card" aria-labelledby="ledger-title">
       <h2 id="ledger-title" tabIndex={-1}>Extrato</h2>
-      {loaded && !projected.entries.length && <p>Nenhum lançamento registrado.</p>}
+      {loaded && <button disabled={busy} onClick={reconnect}>Consultar carteira</button>}
+      {loaded && <SeriesList wallet={projected} today={today} locked={locked} submit={submit} selectEntry={select} />}
+      {loaded && !projected.entries.length && !projected.series.length && <p>Nenhum lançamento registrado.</p>}
       {!!projected.entries.length && <ul className="wallet-list" aria-label="Lançamentos">{[...projected.entries].reverse().map(entry =>
         <li key={entry.operation.id}>
           <button aria-expanded={selected === entry.operation.id} onClick={() => select(selected === entry.operation.id ? undefined : entry.operation.id)}>

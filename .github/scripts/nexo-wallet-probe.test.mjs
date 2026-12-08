@@ -4,6 +4,9 @@ import {assertWalletStorage} from './nexo-wallet-probe.mjs';
 
 test('o cliente atual só abre nexo-v2 na versão 5', () => {
   assert.doesNotThrow(() => assertWalletStorage([['indexedDB'], ['open', 'nexo-v2', 5], ['open', 'nexo-v2', 5]]));
+  assert.doesNotThrow(() => assertWalletStorage([['indexedDB'], ['open', 'nexo-v2', 6]], 6));
+  assert.throws(() => assertWalletStorage([['indexedDB'], ['open', 'nexo-v2', 5]], 6), /fora do armazenamento/);
+  assert.throws(() => assertWalletStorage([['indexedDB'], ['open', 'nexo-v2', 4]], 6), /fora do armazenamento/);
 });
 
 test('o verificador rejeita a versão anterior, versão futura e outro banco', () => {

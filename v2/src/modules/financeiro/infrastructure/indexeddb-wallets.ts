@@ -3,7 +3,7 @@ import {
   applyWalletOperation, matchWalletAttempt, validateWalletAttempt, validateWalletRecord, walletAttemptStatus,
   WalletStoreError, type WalletRecord, type WalletStore,
 } from '../application/wallet-store.ts';
-import {isReserveOperation, validateWalletOperation, validateWalletOperationDate} from '../domain/wallet.ts';
+import {isReserveOperation, isSeriesOperation, validateWalletOperation, validateWalletOperationDate} from '../domain/wallet.ts';
 import {openNexoDatabase, WALLET_ATTEMPTS_STORE, WALLETS_STORE} from './nexo-database.ts';
 
 export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise<WalletStore> {
@@ -45,10 +45,12 @@ export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise
       const requested = validateWalletOperation(operation);
       return withAttempt<WalletRecord>(ownerId, 'readwrite', (record, stored, ledger, _attempts, done) => {
         const pending = stored === undefined ? undefined : validateWalletAttempt(stored, ownerId);
-        if (isReserveOperation(requested) || (pending &&
-            (pending.operation.id === requested.id || isReserveOperation(pending.operation)) &&
+        if (isReserveOperation(requested) || isSeriesOperation(requested) ||
+            (requested.kind === 'settle' && requested.entryId.startsWith('series/')) || (pending &&
+            (pending.operation.id === requested.id || isReserveOperation(pending.operation) || isSeriesOperation(pending.operation) ||
+              (pending.operation.kind === 'settle' && pending.operation.entryId.startsWith('series/'))) &&
             walletAttemptStatus(record, pending) !== 'confirmed')) {
-          throw new WalletStoreError('conflict', 'Revise a tentativa no fluxo de Reserva e Metas.');
+          throw new WalletStoreError('conflict', 'Revise a tentativa no fluxo da carteira ou de Reserva e Metas.');
         }
         const result = applyWalletOperation(context, record, requested, expectedRevision, today);
         if (!result.changed) { done(result.record); return; }

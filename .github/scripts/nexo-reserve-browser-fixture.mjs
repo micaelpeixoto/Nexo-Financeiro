@@ -1,5 +1,5 @@
 // Executed in an auxiliary tab on the same Vite origin as the 02.5 visual probe.
-export async function reserveBrowserFixture(action, goalId) {
+export async function reserveBrowserFixture(action, goalId, storageVersion) {
   const {openIndexedDbWallets} = await import('/src/modules/financeiro/infrastructure/indexeddb-wallets.ts');
   const context = {userId: 'carteira-ficticia-v2'};
   const date = new Date();
@@ -23,7 +23,7 @@ export async function reserveBrowserFixture(action, goalId) {
   }
   async function replaceRecord(replacement) {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open('nexo-v2', 5);
+      const request = indexedDB.open('nexo-v2', storageVersion);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -63,6 +63,8 @@ export async function reserveBrowserFixture(action, goalId) {
       }
       case 'prepare-save':
         return (await prepare({kind: 'reserve-transfer', transfer: 'save', amount: 1_000})).operation.id;
+      case 'series-state':
+        return wallet.recover(context);
       case 'revision':
         return (await wallet.find(context)).revision;
       case 'corrupt':

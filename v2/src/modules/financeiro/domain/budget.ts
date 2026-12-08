@@ -1,4 +1,4 @@
-import {civilDate, daysInMonth} from '../../../shared/dates/civil-date.ts';
+import {civilDate, daysInMonth, monthlyDueDate} from '../../../shared/dates/civil-date.ts';
 import {addCents, cents, parseBRLCents, subtractCents} from '../../../shared/money/money.ts';
 import {expenseCategories, isIncome, projectWallet, walletObject, type WalletOperation} from './wallet.ts';
 
@@ -101,7 +101,8 @@ export function remainingDays(selected: string, now: string) {
   return {calendar: last - first + 1, business};
 }
 
-export function projectBudget(history: readonly WalletOperation[], selected: string, now: string, plan?: BudgetPlan) {
+export function projectBudget(history: readonly WalletOperation[], selected: string, now: string, plan?: BudgetPlan,
+  overdueAfter?: {date: string; id: string}) {
   const month = budgetMonth(selected);
   const today = civilDate(now);
   const wallet = projectWallet(history);
@@ -120,17 +121,24 @@ export function projectBudget(history: readonly WalletOperation[], selected: str
     }
   }
 
-  const overdue = [];
   const lateInMonth = [];
-  for (const {operation: entry, cancelled, settlement} of wallet.entries) {
-    if (cancelled || settlement || isIncome(entry.category)) continue;
-    const dueMonth = entry.dueDate.slice(0, 7);
-    if (dueMonth === month) {
-      const pillar = entry.category as Pillar;
-      committed[pillar] = addCents(committed[pillar], entry.amount);
-      if (entry.dueDate < today) lateInMonth.push(entry);
-    } else if (dueMonth < month && entry.dueDate < today) overdue.push(entry);
+  const [year, monthNumber] = month.split('-').map(Number);
+  for (const {operation: entry} of wallet.commitments(month + '-01', month + '-' + daysInMonth(year, monthNumber))) {
+    const pillar = entry.category as Pillar;
+    committed[pillar] = addCents(committed[pillar], entry.amount);
+    if (entry.dueDate < today) lateInMonth.push(entry);
   }
+  const before = today < month + '-01' ? today : month + '-01';
+  const previous = Number(before.slice(-2)) > 1
+    ? before.slice(0,8) + String(Number(before.slice(-2)) - 1).padStart(2,'0')
+    : before === '0001-01-01' ? undefined : monthlyDueDate(before, -1).slice(0,7);
+  const cutoff = previous?.length === 7
+    ? previous + '-' + daysInMonth(Number(previous.slice(0,4)), Number(previous.slice(5,7)))
+    : previous;
+  const overduePage = cutoff ? wallet.commitments('0001-01-01', cutoff, {limit: 25, after: overdueAfter}) : [];
+  const overdue = overduePage.slice(0,24).map(e => e.operation);
+  const lastOverdue = overdue.at(-1);
+  const nextOverdue = overduePage.length > 24 && lastOverdue ? {date: lastOverdue.dueDate, id: lastOverdue.id} : undefined;
   const revenue = cents(Math.max(0, netRevenue));
   const planned = plan && distributeBudget(plan, revenue);
   const days = remainingDays(month, today);
@@ -141,6 +149,6 @@ export function projectBudget(history: readonly WalletOperation[], selected: str
       businessLimit: limit(days.business), calendarLimit: limit(days.calendar)};
   };
   const total = row(planned && sum(planned), sum(realized), sum(committed));
-  return {revenue, days, overdue, lateInMonth, total, pillars: byPillar(pillar => row(planned?.[pillar], realized[pillar], committed[pillar])),
+  return {revenue, days, overdue, nextOverdue, lateInMonth, total, pillars: byPillar(pillar => row(planned?.[pillar], realized[pillar], committed[pillar])),
     exceedsRevenue: plan?.mode === 'fixed' && total.planned !== undefined && total.planned > revenue};
 }

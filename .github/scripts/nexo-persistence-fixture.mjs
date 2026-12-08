@@ -95,7 +95,151 @@ const v4Budget = {ownerId: reserveOwner.userId, schemaVersion: 1, revision: 0, c
 let oldWallet;
 let openOldWallet;
 
+const seriesUser = {userId: 'ficticio-series-ci'};
+const seriesCreate = {kind: 'series-create', id: 'criar-palco', seriesId: 'fixture', mode: 'installments',
+  ruleVersion: 1, category: 'Despesas', description: 'Compra fictícia', amount: 10001, count: 3, firstDueDate: '2028-01-31'};
+const seriesAttempt = {ownerId: seriesUser.userId, schemaVersion: 3, expectedRevision: 0, submittedOn: walletDate, operation: seriesCreate};
+const seriesPayment = {ownerId: seriesUser.userId, schemaVersion: 1, expectedRevision: 1, submittedOn: walletDate,
+  operation: {kind: 'settle', id: 'pagar-fixture', entryId: 'series/fixture/1', effectiveDate: walletDate}};
+const recurrenceUser = {userId: 'ficticio-recorrencia-ci'};
+const recurrence = {kind:'series-create',id:'recorrencia-teste',seriesId:'recorrente',mode:'yearly',ruleVersion:1,
+  category:'Lazer',description:'Anual fictícia',amount:12000,firstDueDate:'2028-02-29'};
+const recurrenceAttempt = {ownerId:recurrenceUser.userId,schemaVersion:3,expectedRevision:0,submittedOn:walletDate,operation:recurrence};
+const v5db = 'ficticio-series-v5';
+let v5Wallet;
+let openV5Wallet;
+const v5Owner = {userId: 'ficticio-v5'};
+const v5Record = {...v4Record, ownerId: v5Owner.userId};
+const v5Attempt = {...olderAttempt, ownerId: v5Owner.userId};
+const v5Preview = {...v4Preview, ownerId: v5Owner.userId};
+const v5Budget = {...v4Budget, ownerId: v5Owner.userId};
+const v5Url = '/cliente-v5/v2/src/modules/financeiro/infrastructure/';
+
 const cases = {
+  async prepareV5Client() {
+    ({openIndexedDbWallets: openV5Wallet} = await import(v5Url + 'indexeddb-wallets.ts'));
+    v5Wallet = await openV5Wallet(openAt(v5db));
+    await v5Wallet.dispatch(v5Owner, openingReserve, 0, walletDate);
+    await v5Wallet.prepare(v5Owner, v5Attempt, walletDate);
+    await rawRecord('readwrite', s => s.put(v5Preview), v5db);
+    await rawRecord('readwrite', s => s.put(v5Budget), v5db, 'budgets');
+    const db = await rawOpen(v5db);
+    try { equal(db.version, 5, 'Código oficial da base precisa abrir v5'); }
+    finally { db.close(); }
+  },
+  async upgradeSeriesFromV5() {
+    const wallet = await openIndexedDbWallets(openAt(v5db));
+    try {
+      const db = await rawOpen(v5db);
+      try {
+        equal(db.version, 6, 'Upgrade não abriu v6');
+        equal([...db.objectStoreNames].sort(), [...tablesV4].sort(), 'Coleções incompatíveis após upgrade');
+      } finally { db.close(); }
+      for (const [table, expected] of [[records,v5Preview],['budgets',v5Budget],['wallets',v5Record],['wallet-attempts',v5Attempt]]) {
+        equal(await rawRecord('readonly', s => s.get(v5Owner.userId), v5db, table), expected, 'Upgrade alterou registros');
+      }
+      equal(await wallet.recover(v5Owner), {record:v5Record,attempt:v5Attempt}, 'Tentativa v5 não recuperada');
+    } finally { wallet.close(); }
+  },
+  async rejectV5StaleWrite() {
+    try {
+      await rejects(v5Wallet.dispatch(v5Owner, entry, 1, walletDate), 'closed');
+      await rejects(v5Wallet.confirm(v5Owner, v5Attempt, walletDate), 'closed');
+      const {openIndexedDbBudgets: oldBudget} = await import(v5Url + 'indexeddb-budgets.ts');
+      const {openIndexedDbInstallmentPreviews: oldPreview} = await import(v5Url + 'indexeddb-installment-previews.ts');
+      for (const open of [openV5Wallet, oldBudget, oldPreview]) await rejects(open(openAt(v5db)), 'incompatible-version', 'VersionError');
+      equal(await rawRecord('readonly', s => s.get(v5Owner.userId), v5db, 'wallets'), v5Record, 'Cliente v5 mudou a carteira');
+    } finally { v5Wallet.close(); }
+  },
+  async abortAndBlockSeriesUpgrade() {
+    const name = 'ficticio-series-abortada';
+    const guard = await rawOpen(name, 5, db => tablesV4.forEach(table => db.createObjectStore(table, {keyPath:'ownerId'})));
+    await rawRecord('readwrite', s => s.put(v5Record), name, 'wallets');
+    let blocked;
+    try {
+      await rejects(openIndexedDbWallets({open(_name,version) {
+        blocked = indexedDB.open(name,version);
+        return blocked;
+      }}), 'blocked');
+      const aborted = new Promise(resolve => blocked.addEventListener('error', () => resolve(blocked.error.name), {once:true}));
+      guard.close();
+      equal(await aborted, 'AbortError', 'Upgrade bloqueado avançou');
+    } finally { guard.close(); }
+    await rejects(openIndexedDbWallets({open(_name,version) {
+      const request = indexedDB.open(name,version);
+      request.addEventListener('upgradeneeded', () =>
+        request.transaction.objectStore('wallets').delete(v5Owner.userId).onsuccess = () => request.transaction.abort());
+      return request;
+    }}), 'storage-failure', 'AbortError');
+    const db = await rawOpen(name,5);
+    try { equal(db.version, 5, 'Versão mudou após aborto'); } finally { db.close(); }
+    equal(await rawRecord('readonly',s => s.get(v5Owner.userId),name,'wallets'),v5Record,'Aborto perdeu dados');
+  },
+  async prepareSeriesAttempt() {
+    await wallets.prepare(seriesUser, seriesAttempt, walletDate);
+    equal(await wallets.find(seriesUser), undefined, 'Preparação criou compromisso confirmado');
+    equal(await wallets.recover(B), {record:undefined,attempt:undefined}, 'Vazamento entre titulares');
+  },
+  async confirmSeriesFromOtherTab() {
+    const response = await wallets.confirm(seriesUser, seriesAttempt, walletDate);
+    equal(response.alreadyConfirmed,false,'Primeira confirmação entrou como repetição');
+    equal(response.record.revision,1,'Criação composta deve avançar uma revisão');
+    equal(projectWallet(response.record.operations).seriesTotals(seriesCreate.seriesId),
+      {original:10001,current:10001,paid:0,pending:10001},'Série gravou parcelas parciais');
+  },
+  async abortSeriesPayment() {
+    const original = IDBObjectStore.prototype.put;
+    const confirmed = await wallets.find(seriesUser);
+    equal((await wallets.confirm(seriesUser,seriesAttempt,walletDate)).alreadyConfirmed,true,'Resposta perdida não recuperada');
+    await wallets.dismiss(seriesUser,seriesAttempt);
+    await wallets.prepare(seriesUser,seriesPayment,walletDate);
+    try {
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === 'wallets') throw new DOMException('quota fictícia','QuotaExceededError');
+        return original.apply(this,args);
+      };
+      await rejects(wallets.confirm(seriesUser,seriesPayment,walletDate),'quota','QuotaExceededError');
+      IDBObjectStore.prototype.put = function (...args) {
+        const request = original.apply(this,args);
+        if (this.name === 'wallets') request.addEventListener('success', () => this.transaction.abort(),{once:true});
+        return request;
+      };
+      await rejects(wallets.confirm(seriesUser,seriesPayment,walletDate),'storage-failure');
+    } finally { IDBObjectStore.prototype.put = original; }
+    equal(await wallets.recover(seriesUser),{record:confirmed,attempt:seriesPayment},'Falha alterou carteira ou tentativa');
+  },
+  async prepareSeriesRecovery() {
+    await wallets.prepare(recurrenceUser, recurrenceAttempt, walletDate);
+    const state = await wallets.confirm(recurrenceUser, recurrenceAttempt, walletDate);
+    await wallets.dismiss(recurrenceUser, recurrenceAttempt);
+    for (let repeat = 0; repeat < 2; repeat++) {
+      const projected = projectWallet((await wallets.find(recurrenceUser)).operations);
+      equal(projected.commitments('2029-02-01','2029-02-28').map(e=>e.operation.dueDate),
+        ['2029-02-28'],'Consulta anual incorreta ou duplicada');
+      equal(projected.balance,0,'Consulta registrou uma baixa');
+      equal(await wallets.find(recurrenceUser),state.record,'Consulta alterou a revisão');
+    }
+    equal((await wallets.recover(seriesUser)).attempt,seriesPayment,'Tentativa de baixa não foi preservada');
+    await rejects(wallets.confirm(seriesUser,{...seriesPayment,operation:{...seriesPayment.operation,effectiveDate:'2028-03-01'}},walletDate),'conflict');
+  },
+  async recoverSeriesAfterRestart() {
+    const wallet = await openIndexedDbWallets();
+    try {
+      const recurring = await wallet.find(recurrenceUser);
+      const projected = projectWallet(recurring.operations);
+      equal(projected.commitments('2032-02-01','2032-02-29').map(e=>e.operation.dueDate),
+        ['2032-02-29'],'Reinício alterou recorrência bissexta');
+      equal(recurring.revision,1,'Reinício criou nova revisão de recorrência');
+      const recovered = await wallet.recover(seriesUser);
+      equal(recovered.attempt,seriesPayment,'Reinício perdeu a tentativa');
+      const paid = await wallet.confirm(seriesUser,seriesPayment,walletDate);
+      equal(projectWallet(paid.record.operations).seriesTotals(seriesCreate.seriesId),
+        {original:10001,current:10001,paid:3334,pending:6667},'Baixa duplicada ou incompleta');
+      equal((await wallet.confirm(seriesUser,seriesPayment,walletDate)).alreadyConfirmed,true,'Repetição duplicou baixa');
+      await wallet.dismiss(seriesUser,seriesPayment);
+      equal((await wallet.recover(seriesUser)).attempt,undefined,'Tentativa não foi limpa');
+    } finally { wallet.close(); }
+  },
   async independentReserveContexts() {
     const wallet = await openIndexedDbWallets();
     const users = [{userId: 'ficticio-reserva-isolado-a'}, {userId: 'ficticio-reserva-isolado-b'}];
@@ -139,7 +283,9 @@ const cases = {
   },
 
   async upgradeReserveFromV4() {
-    const newWallet = await openIndexedDbWallets(openAt(v4db));
+    // Preserve the original v4 → v5 native check with the real 02.5 client.
+    const {openIndexedDbWallets: target} = await import(v5Url + 'indexeddb-wallets.ts');
+    const newWallet = await target(openAt(v4db));
     try {
       equal(await newWallet.recover(reserveOwner), {record: v4Record, attempt: olderAttempt}, 'Migração alterou carteira ou tentativa');
       for (const [table, expected] of [[records, v4Preview], ['budgets', v4Budget], ['wallets', v4Record], ['wallet-attempts', olderAttempt]]) {
@@ -301,7 +447,7 @@ const cases = {
       equal((await budgets.find(A)).revision, 0, 'Orçamento inicial deve estar vazio');
       const raw = await rawOpen(name);
       try {
-        equal(raw.version, 5, 'Banco não avançou para v5');
+        equal(raw.version, 6, 'Banco não avançou para v6');
         equal([...raw.objectStoreNames].sort(), ['budgets', ...tables].sort(), 'Conjuntos migrados divergentes');
       } finally { raw.close(); }
       for (const [index, table] of tables.entries()) {
@@ -600,7 +746,7 @@ const cases = {
       equal(await previews.find(A), preview, 'Gravação da carteira alterou prévia');
       const db = await rawOpen(migration);
       try {
-        equal(db.version, 5, 'Versão após migração incorreta');
+        equal(db.version, 6, 'Versão após migração incorreta');
         equal([...db.objectStoreNames].sort(), ['budgets', records, 'wallet-attempts', 'wallets'], 'Coleções pós-migração incorretas');
       } finally { db.close(); }
     } finally { previews.close(); wallet.close(); }
@@ -625,7 +771,7 @@ const cases = {
       equal(await current.recover(A), {record: wallet, attempt: undefined}, 'Migração v2 alterou a carteira');
       const raw = await rawOpen(name);
       try {
-        equal(raw.version, 5, 'Versão incorreta após migrar a versão 2');
+        equal(raw.version, 6, 'Versão incorreta após migrar a versão 2');
         check(raw.objectStoreNames.contains('wallet-attempts'), 'Store da tentativa não criado');
       } finally { raw.close(); }
     } finally { legacy.close(); current.close(); }
@@ -651,7 +797,7 @@ const cases = {
 
   async seedWallet() {
     const db = await rawOpen(database);
-    try { equal(db.version, 5, 'Instalação nova não abriu na versão 5'); }
+    try { equal(db.version, 6, 'Instalação nova não abriu na versão 6'); }
     finally { db.close(); }
     equal(await wallets.find(A), undefined, 'Carteira nova deveria estar ausente');
     await wallets.dispatch(A, entry, 0, walletDate);
@@ -757,7 +903,7 @@ const cases = {
       // Force a native version-upgrade request while a raw connection refuses
       // to close. The injected factory changes only the requested version.
       await rejects(openStore({open(name) {
-        blockedRequest = indexedDB.open(name, 6);
+        blockedRequest = indexedDB.open(name, guard.version + 1);
         return blockedRequest;
       }}), 'blocked');
       await rejects(store.find(A), 'closed');
@@ -767,7 +913,7 @@ const cases = {
     } finally { guard.close(); }
     store = await openStore();
     equal((await store.find(A)).revision, 4, 'Upgrade bloqueado alterou os dados');
-    const newer = await rawOpen(database, 6);
+    const newer = await rawOpen(database, guard.version + 1);
     newer.close();
     await rejects(store.find(A), 'closed');
     await rejects(openStore(), 'incompatible-version');

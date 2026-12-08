@@ -302,6 +302,42 @@ jobs:
           done
           echo "paths=${paths[*]}" >> "$GITHUB_OUTPUT"
 
+      - name: Identificar parcelamentos e recorrências da 02.6
+        id: series
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RESERVE_PRESENT: ${{ steps.reserve.outputs.present }}
+        run: |
+          set -euo pipefail
+          finance=v2/src/modules/financeiro
+          paths=("$finance/domain/series.ts" "$finance/application/series.test.ts" "$finance/presentation/SeriesPanel.tsx")
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "${BASE_SHA}^{commit}"
+          base_entries="$(git ls-tree "$BASE_SHA" -- "${paths[@]}")"
+          head_entries="$(git ls-tree HEAD -- "${paths[@]}")"
+          if [[ -z "$base_entries" && -z "$head_entries" ]]; then
+            for path in "${paths[@]}"; do
+              [[ ! -e "$path" && ! -L "$path" ]] || { echo "Arquivo de série fora do HEAD: $path" >&2; exit 1; }
+            done
+            if git show HEAD:"$finance/infrastructure/nexo-database.ts" 2>/dev/null | grep -F 'const DATABASE_VERSION = 6' >/dev/null; then
+              echo "IndexedDB v6 sem o núcleo da 02.6." >&2
+              exit 1
+            fi
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$RESERVE_PRESENT" == true ]] || { echo "A 02.6 requer a reserva e as metas." >&2; exit 1; }
+          for path in "${paths[@]}"; do
+            if [[ -n "$base_entries" ]]; then
+              input="$(git ls-tree "$BASE_SHA" -- "$path")"
+              [[ "$input" =~ ^100(644|755)\ blob\  ]] || { echo "Séries incompletas na base: $path" >&2; exit 1; }
+            fi
+            input="$(git ls-tree HEAD -- "$path")"
+            [[ "$input" =~ ^100(644|755)\ blob\  && -f "$path" && ! -L "$path" ]] || { echo "Séries incompletas: $path" >&2; exit 1; }
+          done
+          echo 'present=true' >> "$GITHUB_OUTPUT"
+          echo "paths=${paths[*]}" >> "$GITHUB_OUTPUT"
+
       - name: Configurar Node.js
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
         with:
@@ -358,6 +394,10 @@ jobs:
         if: ${{ !cancelled() && steps.reserve.outputs.present == 'true' && steps.install.outcome == 'success' }}
         run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/reserve.test.ts .github/scripts/nexo-wallet-probe.test.mjs .github/scripts/nexo-v2-browser.test.mjs
 
+      - name: Executar testes de parcelamentos e recorrências
+        if: ${{ !cancelled() && steps.series.outputs.present == 'true' && steps.install.outcome == 'success' }}
+        run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/series.test.ts
+
       - name: Conferir arquivos obrigatórios no escopo do TypeScript
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outcome == 'success' && steps.contracts.outcome == 'success' && steps.finance-core.outcome == 'success' && steps.persistence.outcome == 'success' }}
         env:
@@ -366,6 +406,7 @@ jobs:
           FINANCE_CORE_PATHS: ${{ steps.finance-core.outputs.paths }}
           WALLET_TS_PATHS: ${{ steps.wallet.outputs.paths }}
           RESERVE_TS_PATHS: ${{ steps.reserve.outputs.paths }}
+          SERIES_TS_PATHS: ${{ steps.series.outputs.paths }}
           BUDGET_TS_PATHS: ${{ steps.budget.outputs.paths }}
           PERSISTENCE_TS_PATHS: ${{ steps.persistence.outputs.paths }}
         run: |
@@ -392,6 +433,7 @@ jobs:
           required += os.environ['WALLET_TS_PATHS'].split()
           required += os.environ['BUDGET_TS_PATHS'].split()
           required += os.environ['RESERVE_TS_PATHS'].split()
+          required += os.environ['SERIES_TS_PATHS'].split()
           listed = {os.path.abspath(line) for line in Path(sys.argv[1]).read_text().splitlines() if line}
           missing = [path for path in required if os.path.abspath(path) not in listed]
           if missing:
@@ -559,6 +601,54 @@ jobs:
               combinations.add((case['width'], case['blockFonts']))
           if len(visual) != 6 or combinations != {(w, b) for w in [320, 360, 390] for b in [True, False]}:
               raise SystemExit('Combinações visuais obrigatórias de Metas incompletas.')
+          PYTHON
+
+      - name: Conferir evidências nativas e visuais da 02.6
+        if: ${{ success() && steps.series.outputs.present == 'true' }}
+        env:
+          EVIDENCE: ${{ steps.evidence.outputs.root }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ['EVIDENCE'])
+          stages = json.loads((root / 'persistencia/persistencia.json').read_text())['stages']
+          native = ['prepareV5Client', 'upgradeSeriesFromV5', 'rejectV5StaleWrite', 'abortAndBlockSeriesUpgrade',
+                    'prepareSeriesAttempt', 'confirmSeriesFromOtherTab', 'abortSeriesPayment',
+                    'prepareSeriesRecovery', 'recoverSeriesAfterRestart']
+          for name in native:
+              if stages.get(name, {}).get('status') != 'aprovado':
+                  raise SystemExit(f'Prova nativa de séries ausente ou reprovada: {name}')
+          visual = json.loads((root / 'visual/relatorio.json').read_text())['results']
+          combinations = {(case['width'], case['blockFonts']) for case in visual}
+          if len(visual) != 6 or combinations != {(w, f) for w in [320, 360, 390] for f in [True, False]}:
+              raise SystemExit('Combinações visuais de séries incompletas.')
+          required_checks = {'preparacaoSemEfeito', 'recuperacaoAntesConfirmar', 'confirmacaoUnica', 'descarteExplicito',
+                             'concorrencia', 'edicaoIndividual', 'edicaoColetiva', 'preservacao', 'cancelamento',
+                             'historico', 'encerramento', 'leituraInvalida'}
+          required_keys = {'preparar parcelamento', 'confirmar após recarregar', 'descartar e voltar à edição',
+                           'confirmar edição na outra aba', 'confirmar edição coletiva', 'confirmar cancelamento',
+                           'confirmar recorrência', 'confirmar encerramento', 'consultar leitura inválida'}
+          def valid_image(name):
+              return name and name == Path(name).name and (root / 'visual' / name).is_file()
+          for case in visual:
+              series = case.get('series', {})
+              flow = case.get('seriesFlow', {})
+              checks = flow.get('checks', {})
+              activations = flow.get('inputs', [])
+              labels = {activation.get('label') for activation in activations}
+              if (case.get('status') != 'aprovado' or series.get('status') != 'aprovado' or
+                  not valid_image(series.get('screenshot')) or not valid_image(series.get('recovered')) or
+                  not all(checks.get(check) is True for check in required_checks) or not required_keys <= labels):
+                  raise SystemExit(f'Evidência visual de séries incompleta em {case["width"]}.')
+              for activation in activations:
+                  keys = activation.get('events', [])
+                  focus = activation.get('before', {})
+                  if (not all(focus.get(field) is True for field in ['enabled', 'focused', 'activeDocument', 'visible']) or
+                      [event['type'] for event in keys] != ['keydown', 'keypress', 'click', 'keyup'] or
+                      keys[1].get('charCode') != 13 or keys[2].get('detail') != 0 or
+                      not all(event['trusted'] and not event['defaultPrevented'] for event in keys)):
+                      raise SystemExit(f'Ativação nativa inválida em {case["width"]}: {activation["label"]}.')
           PYTHON
 
       - name: Conferir tamanho conjunto das evidências
