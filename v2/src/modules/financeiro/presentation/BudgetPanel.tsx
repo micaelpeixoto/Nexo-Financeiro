@@ -1,3 +1,4 @@
+import type {WalletOperation} from "../domain/wallet.ts";
 import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
 import {civilDate, formatBrazilianDate} from '../../../shared/dates/civil-date.ts';
 import {formatBRL} from '../../../shared/money/money.ts';
@@ -96,6 +97,8 @@ export function BudgetPanel({context, getToday, openStore, openWallets}: {
 }) {
   const [today, setToday] = useState(getToday);
   const [month, setMonth] = useState(today.slice(0, 7));
+  const [overduePage, setOverduePage] = useState<{month: string; history: readonly WalletOperation[];
+    after: {date: string; id: string}}>();
   const [selection, setSelection] = useState(monthLabel(today.slice(0, 7)));
   const [view, setView] = useState<BudgetView>();
   const [proposal, propose] = useState<BudgetOperation>();
@@ -255,7 +258,8 @@ export function BudgetPanel({context, getToday, openStore, openWallets}: {
   const setting = record && resolveBudget(record.changes, month);
   let metrics: ReturnType<typeof projectBudget> | undefined;
   let projectionError: string | undefined;
-  try { if (history) metrics = projectBudget(history, month, today, setting?.plan); }
+  try { if (history) metrics = projectBudget(history, month, today, setting?.plan,
+    overduePage?.month === month && overduePage.history === history ? overduePage.after : undefined); }
   catch (error) { projectionError = errorText(error); }
 
   let proposalWarning = false;
@@ -302,6 +306,10 @@ export function BudgetPanel({context, getToday, openStore, openWallets}: {
         <ul className="budget-overdue">{entries.map(entry => <li key={entry.id}>
           {entry.description} · {entry.category} · {formatBrazilianDate(entry.dueDate)} · {money(entry.amount)}
         </li>)}</ul>
+        {entries === metrics!.overdue && history && metrics!.nextOverdue && <button onClick={() =>
+          setOverduePage({month, history, after: metrics!.nextOverdue!})}>Mais pendências anteriores</button>}
+        {entries === metrics!.overdue && overduePage?.month === month && overduePage.history === history &&
+          <button onClick={() => setOverduePage(undefined)}>Primeiras pendências</button>}
       </section>)}
     </>}
     {record && !pending && !projectionError && <BudgetForm key={month + ':' + record.revision} record={record} month={month} today={today}

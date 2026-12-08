@@ -33,6 +33,10 @@ const reserveSource = `${finance}/domain/reserve.ts`;
 const reservePresent = await access(reserveSource).then(() => true, () => false);
 const priorRevision = 'e66794b6a8c08338e8750770918f6462128c8b34';
 if (reservePresent) sources.push(reserveSource);
+const seriesSource = `${finance}/domain/series.ts`;
+const seriesPresent = await access(seriesSource).then(() => true, () => false);
+const v5Revision = '87dd66c9c8364e815d7229176c1f10c1c1bfd220';
+if (seriesPresent) sources.push(seriesSource);
 const shutdown = new AbortController();
 const onInt = () => shutdown.abort(new Error('Interrompido por SIGINT'));
 const onTerm = () => shutdown.abort(new Error('Interrompido por SIGTERM'));
@@ -127,9 +131,15 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
     return ['/' + path, path.endsWith('.ts') ? stripTypeScriptTypes(input) : input];
   })));
   if (reservePresent) {
-    for (const path of sources.filter(path => path.endsWith('.ts') && path !== reserveSource)) {
+    for (const path of sources.filter(path => path.endsWith('.ts') && path !== reserveSource && path !== seriesSource)) {
       const previous = execFileSync('git', ['show', `${priorRevision}:${path}`], {encoding: 'utf8'});
       resources.set('/cliente-v4/' + path, stripTypeScriptTypes(previous));
+    }
+  }
+  if (seriesPresent) {
+    for (const path of sources.filter(path => path.endsWith('.ts') && path !== seriesSource)) {
+      const previous = execFileSync('git', ['show', `${v5Revision}:${path}`], {encoding: 'utf8'});
+      resources.set('/cliente-v5/' + path, stripTypeScriptTypes(previous));
     }
   }
   const legacyOrigin = await server(resources);
@@ -181,6 +191,16 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
     await verify('confirmReservePurchaseFromOtherTab', b);
     await verify('prepareReserveRecovery', a);
   }
+  if (seriesPresent) {
+    await verify('prepareV5Client', a);
+    await verify('upgradeSeriesFromV5', b);
+    await verify('rejectV5StaleWrite', a);
+    await verify('abortAndBlockSeriesUpgrade', b);
+    await verify('prepareSeriesAttempt', a);
+    await verify('confirmSeriesFromOtherTab', b);
+    await verify('abortSeriesPayment', a);
+    await verify('prepareSeriesRecovery', a);
+  }
   await verify('prepareWalletRecovery', a);
   await verify('fechamento carteira A', a, 'closeWallet');
   await verify('fechamento carteira B', b, 'closeWallet');
@@ -198,6 +218,7 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
   await verify('nova conexão', reopened, 'connect');
   await verify('recoverBudgetAfterRestart', reopened);
   if (reservePresent) await verify('recoverReserveAfterRestart', reopened);
+  if (seriesPresent) await verify('recoverSeriesAfterRestart', reopened);
   for (const name of ['connectWallet', 'walletReopened', 'recoverWalletAttempt', 'walletRecoveryConflict', 'closeWallet']) {
     await verify(name, reopened);
   }

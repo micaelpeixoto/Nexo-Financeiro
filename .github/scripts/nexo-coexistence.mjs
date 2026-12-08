@@ -1,4 +1,7 @@
+import {existsSync} from 'node:fs';
 import {assertWalletStorage, instrumentWalletStorage} from './nexo-wallet-probe.mjs';
+const seriesPresent = existsSync('v2/src/modules/financeiro/domain/series.ts');
+const storageVersion = seriesPresent ? 6 : 5;
 import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
 import {createServer} from 'node:net';
@@ -600,7 +603,7 @@ async function run(browser, evidence, temp) {
           assert.deepEqual(errorsHere, [], `Exceções JavaScript em ${role}`);
           if (role === 'v2') {
             const accesses = await evaluate('window.__nexoWalletStorage');
-            assertWalletStorage(accesses);
+            assertWalletStorage(accesses, storageVersion);
             return accesses;
           }
         },

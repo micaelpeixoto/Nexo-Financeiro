@@ -166,7 +166,7 @@ export function ReservePanel({context, entryId, openStore, getToday, onWallet}: 
 
   const history = snapshot?.record?.operations ?? [];
   const wallet = snapshot && projectWallet(history);
-  const linked = wallet?.entries.find(item => item.operation.id === entryId);
+  const linked = entryId ? wallet?.findEntry(entryId) : undefined;
   const linkedGoal = wallet?.goals.find(goal => goal.id === linked?.settlement?.goalId);
   const linkedRefund = Boolean(linkedGoal && linked?.settlement);
   const active = wallet?.goals.filter(goal => goal.status === 'active') ?? [];

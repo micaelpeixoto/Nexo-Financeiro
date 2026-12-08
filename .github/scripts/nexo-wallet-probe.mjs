@@ -22,10 +22,10 @@ export function instrumentWalletStorage() {
   }
 }
 
-export function assertWalletStorage(accesses) {
+export function assertWalletStorage(accesses, version = 5) {
   assert.ok(accesses.some(row => row[0] === 'open'), 'Carteira não abriu o IndexedDB');
   for (const access of accesses) {
     if (access[0] === 'indexedDB') assert.deepEqual(access, ['indexedDB']);
-    else assert.deepEqual(access, ['open', 'nexo-v2', 5], 'Acesso fora do armazenamento aprovado da V2');
+    else assert.deepEqual(access, ['open', 'nexo-v2', version], 'Acesso fora do armazenamento aprovado da V2');
   }
 }
