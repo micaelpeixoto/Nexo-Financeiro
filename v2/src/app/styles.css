@@ -186,6 +186,8 @@
   color: inherit;
 }
 
+.wallet input[type="file"] { display: block; width: 100%; min-width: 0; }
+
 .wallet button:disabled { opacity: 0.65; }
 .wallet .wallet-primary { background: #ab0f30; border-color: #ab0f30; font-weight: 800; }
 .wallet-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }

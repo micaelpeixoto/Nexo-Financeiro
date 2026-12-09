@@ -1,7 +1,8 @@
 import {existsSync} from 'node:fs';
 import {assertWalletStorage, instrumentWalletStorage} from './nexo-wallet-probe.mjs';
 const seriesPresent = existsSync('v2/src/modules/financeiro/domain/series.ts');
-const storageVersion = seriesPresent ? 6 : 5;
+const backupPresent = existsSync('v2/src/modules/financeiro/application/backup.ts');
+const storageVersion = backupPresent ? 7 : seriesPresent ? 6 : 5;
 import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
 import {createServer} from 'node:net';

@@ -7,10 +7,10 @@ import type {UserContext} from '../application/read-sample.ts';
 import {BUDGETS_STORE, openNexoDatabase} from './nexo-database.ts';
 
 export async function openIndexedDbBudgets(factory?: IDBFactory | null) {
-  const {close, transaction} = await openNexoDatabase(BUDGETS_STORE, factory);
+  const {close, guardedTransaction} = await openNexoDatabase(BUDGETS_STORE, factory);
   function access(context: UserContext, update?: (record: BudgetRecord) => BudgetRecord) {
     const ownerId = previewUserId(context);
-    return transaction<BudgetRecord>(update ? 'readwrite' : 'readonly', (store, done, abort) => {
+    return guardedTransaction<BudgetRecord>(context, update ? 'readwrite' : 'readonly', (store, done, abort) => {
       const request = store.get(ownerId);
       request.onsuccess = () => {
         try {

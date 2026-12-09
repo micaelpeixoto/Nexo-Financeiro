@@ -37,6 +37,16 @@ const seriesSource = `${finance}/domain/series.ts`;
 const seriesPresent = await access(seriesSource).then(() => true, () => false);
 const v5Revision = '87dd66c9c8364e815d7229176c1f10c1c1bfd220';
 if (seriesPresent) sources.push(seriesSource);
+const backupSources = [
+  '.github/scripts/nexo-backup-fixture.mjs',
+  `${finance}/application/backup.ts`,
+  `${finance}/application/backup-fixture.ts`,
+  `${finance}/infrastructure/indexeddb-backup.ts`,
+];
+const backupPresent = await access(backupSources[1]).then(() => true, () => false);
+const v6Revision = '53d36d0175e4b534ddc6c8c8539899523e311475';
+const historicSources = sources.filter(path => path.endsWith('.ts'));
+if (backupPresent) sources.push(...backupSources);
 const shutdown = new AbortController();
 const onInt = () => shutdown.abort(new Error('Interrompido por SIGINT'));
 const onTerm = () => shutdown.abort(new Error('Interrompido por SIGTERM'));
@@ -131,15 +141,21 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
     return ['/' + path, path.endsWith('.ts') ? stripTypeScriptTypes(input) : input];
   })));
   if (reservePresent) {
-    for (const path of sources.filter(path => path.endsWith('.ts') && path !== reserveSource && path !== seriesSource)) {
+    for (const path of historicSources.filter(path => path !== reserveSource && path !== seriesSource)) {
       const previous = execFileSync('git', ['show', `${priorRevision}:${path}`], {encoding: 'utf8'});
       resources.set('/cliente-v4/' + path, stripTypeScriptTypes(previous));
     }
   }
   if (seriesPresent) {
-    for (const path of sources.filter(path => path.endsWith('.ts') && path !== seriesSource)) {
+    for (const path of historicSources.filter(path => path !== seriesSource)) {
       const previous = execFileSync('git', ['show', `${v5Revision}:${path}`], {encoding: 'utf8'});
       resources.set('/cliente-v5/' + path, stripTypeScriptTypes(previous));
+    }
+  }
+  if (backupPresent) {
+    for (const path of historicSources) {
+      const previous = execFileSync('git', ['show', `${v6Revision}:${path}`], {encoding: 'utf8'});
+      resources.set('/cliente-v6/' + path, stripTypeScriptTypes(previous));
     }
   }
   const legacyOrigin = await server(resources);
@@ -201,6 +217,14 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
     await verify('abortSeriesPayment', a);
     await verify('prepareSeriesRecovery', a);
   }
+  if (backupPresent) {
+    for (const [name, tab] of [
+      ['backupSeedV6', a], ['backupUpgradeV7', b], ['backupRejectV6', a],
+      ['backupBlockedAndAbortedUpgrade', b], ['backupReview', a], ['backupConcurrentChange', b],
+      ['backupRejectStaleReview', a], ['backupAtomicRestore', b], ['backupRejectOldGeneration', a],
+      ['backupLargeHistory', b], ['backupInvalidPreventive', b],
+    ]) await verify(name, tab);
+  }
   await verify('prepareWalletRecovery', a);
   await verify('fechamento carteira A', a, 'closeWallet');
   await verify('fechamento carteira B', b, 'closeWallet');
@@ -219,6 +243,7 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
   await verify('recoverBudgetAfterRestart', reopened);
   if (reservePresent) await verify('recoverReserveAfterRestart', reopened);
   if (seriesPresent) await verify('recoverSeriesAfterRestart', reopened);
+  if (backupPresent) await verify('recoverBackupAfterRestart', reopened);
   for (const name of ['connectWallet', 'walletReopened', 'recoverWalletAttempt', 'walletRecoveryConflict', 'closeWallet']) {
     await verify(name, reopened);
   }

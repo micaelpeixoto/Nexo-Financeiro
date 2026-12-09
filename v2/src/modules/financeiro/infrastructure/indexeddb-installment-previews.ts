@@ -9,12 +9,12 @@ import {openNexoDatabase, PREVIEWS_STORE} from './nexo-database.ts';
 export async function openIndexedDbInstallmentPreviews(
   factory?: IDBFactory | null,
 ): Promise<PersistentInstallmentPreviewStore> {
-  const {close, transaction} = await openNexoDatabase(PREVIEWS_STORE, factory);
+  const {close, guardedTransaction} = await openNexoDatabase(PREVIEWS_STORE, factory);
   return {
     close,
     async find(context) {
       const ownerId = persistentPreviewOwner(context);
-      return transaction<PersistedInstallmentPreview | undefined>('readonly', (store, done, abort) => {
+      return guardedTransaction<PersistedInstallmentPreview | undefined>(context, 'readonly', (store, done, abort) => {
         const request = store.get(ownerId);
         request.onsuccess = () => {
           try {
@@ -27,7 +27,7 @@ export async function openIndexedDbInstallmentPreviews(
       const ownerId = persistentPreviewOwner(context);
       validateExpectedRevision(expectedRevision);
       const validatedInput = persistentPreviewInput(input);
-      return transaction<PersistedInstallmentPreview>('readwrite', (store, done, abort) => {
+      return guardedTransaction<PersistedInstallmentPreview>(context, 'readwrite', (store, done, abort) => {
         const request = store.get(ownerId);
         request.onsuccess = () => {
           try {

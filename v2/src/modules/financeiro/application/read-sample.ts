@@ -2,6 +2,7 @@ import {sampleLabelForUser, type Sample} from '../domain/sample.ts';
 
 export interface UserContext {
   readonly userId: string;
+  readonly generation?: number;
 }
 
 export interface SampleReader {

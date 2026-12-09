@@ -1,3 +1,4 @@
+import type {UserContext} from '../application/read-sample.ts';
 import {previewUserId} from '../application/installment-preview.ts';
 import {
   applyWalletOperation, matchWalletAttempt, validateWalletAttempt, validateWalletRecord, walletAttemptStatus,
@@ -7,14 +8,15 @@ import {isReserveOperation, isSeriesOperation, validateWalletOperation, validate
 import {openNexoDatabase, WALLET_ATTEMPTS_STORE, WALLETS_STORE} from './nexo-database.ts';
 
 export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise<WalletStore> {
-  const {close, transaction} = await openNexoDatabase(WALLETS_STORE, factory);
+  const {close, guardedTransaction} = await openNexoDatabase(WALLETS_STORE, factory);
 
   function withAttempt<T>(
-    ownerId: string,
+    context: UserContext,
     mode: 'readonly' | 'readwrite',
     use: (record: WalletRecord | undefined, stored: unknown, ledger: IDBObjectStore, attempts: IDBObjectStore, done: (value: T) => void) => void,
   ): Promise<T> {
-    return transaction<T>(mode, (ledger, done, abort, tx) => {
+    const ownerId = previewUserId(context);
+    return guardedTransaction<T>(context, mode, (ledger, done, abort, tx) => {
       const attempts = tx.objectStore(WALLET_ATTEMPTS_STORE);
       const wallet = ledger.get(ownerId);
       const pending = attempts.get(ownerId);
@@ -31,7 +33,7 @@ export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise
     close,
     async find(context) {
       const ownerId = previewUserId(context);
-      return transaction<WalletRecord | undefined>('readonly', (store, done, abort) => {
+      return guardedTransaction<WalletRecord | undefined>(context, 'readonly', (store, done, abort) => {
         const request = store.get(ownerId);
         request.onsuccess = () => {
           try {
@@ -43,7 +45,7 @@ export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise
     async dispatch(context, operation, expectedRevision, today) {
       const ownerId = previewUserId(context);
       const requested = validateWalletOperation(operation);
-      return withAttempt<WalletRecord>(ownerId, 'readwrite', (record, stored, ledger, _attempts, done) => {
+      return withAttempt<WalletRecord>(context, 'readwrite', (record, stored, ledger, _attempts, done) => {
         const pending = stored === undefined ? undefined : validateWalletAttempt(stored, ownerId);
         if (isReserveOperation(requested) || isSeriesOperation(requested) ||
             (requested.kind === 'settle' && requested.entryId.startsWith('series/')) || (pending &&
@@ -59,7 +61,7 @@ export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise
     },
     async recover(context) {
       const ownerId = previewUserId(context);
-      return withAttempt<Awaited<ReturnType<WalletStore['recover']>>>(ownerId, 'readonly', (record, stored, _ledger, _attempts, done) => {
+      return withAttempt<Awaited<ReturnType<WalletStore['recover']>>>(context, 'readonly', (record, stored, _ledger, _attempts, done) => {
         const attempt = stored === undefined ? undefined : validateWalletAttempt(stored, ownerId);
         done({record, attempt});
       });
@@ -67,7 +69,7 @@ export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise
     async prepare(context, input, today) {
       const ownerId = previewUserId(context);
       const attempt = validateWalletAttempt(input, ownerId);
-      return withAttempt<void>(ownerId, 'readwrite', (record, stored, _ledger, attempts, done) => {
+      return withAttempt<void>(context, 'readwrite', (record, stored, _ledger, attempts, done) => {
         if (stored !== undefined) {
           matchWalletAttempt(stored, attempt);
           if (walletAttemptStatus(record, attempt) !== 'confirmed') {
@@ -86,7 +88,7 @@ export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise
     async confirm(context, input, today) {
       const ownerId = previewUserId(context);
       const attempt = validateWalletAttempt(input, ownerId);
-      return withAttempt<Awaited<ReturnType<WalletStore['confirm']>>>(ownerId, 'readwrite', (record, stored, ledger, _attempts, done) => {
+      return withAttempt<Awaited<ReturnType<WalletStore['confirm']>>>(context, 'readwrite', (record, stored, ledger, _attempts, done) => {
         const pending = stored === undefined ? undefined : validateWalletAttempt(stored, ownerId);
         const status = walletAttemptStatus(record, attempt);
         if (status === 'confirmed' && record) {
@@ -103,7 +105,7 @@ export async function openIndexedDbWallets(factory?: IDBFactory | null): Promise
     async dismiss(context, input) {
       const ownerId = previewUserId(context);
       const attempt = validateWalletAttempt(input, ownerId);
-      return withAttempt<'confirmed' | 'discarded'>(ownerId, 'readwrite', (record, stored, _ledger, attempts, done) => {
+      return withAttempt<'confirmed' | 'discarded'>(context, 'readwrite', (record, stored, _ledger, attempts, done) => {
         const outcome = walletAttemptStatus(record, attempt) === 'confirmed' ? 'confirmed' : 'discarded';
         if (stored === undefined) { done(outcome); return; }
         const current = validateWalletAttempt(stored, ownerId);
