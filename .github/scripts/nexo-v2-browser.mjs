@@ -1,7 +1,8 @@
 import {reserveBrowserFixture} from './nexo-reserve-browser-fixture.mjs';
 import {assertWalletStorage, instrumentWalletStorage} from './nexo-wallet-probe.mjs';
 const seriesPresent = existsSync('v2/src/modules/financeiro/domain/series.ts');
-const storageVersion = seriesPresent ? 6 : 5;
+const backupPresent = existsSync('v2/src/modules/financeiro/application/backup.ts');
+const storageVersion = backupPresent ? 7 : seriesPresent ? 6 : 5;
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
@@ -766,6 +767,83 @@ async function main() {
     result.series = {status: 'aprovado', screenshot, recovered};
   }
 
+  async function checkBackup(send, width, name, result) {
+    const flow = result.backup = {status: 'em execução', keys: []};
+    const title = '#backup-title';
+    const fileSelector = 'input[type="file"]';
+    const button = text => `[...document.querySelectorAll('button')].find(el => el.textContent.trim() === ${JSON.stringify(text)})`;
+    const heading = text => `document.querySelector('${title}')?.textContent === ${JSON.stringify(text)} && document.activeElement.id === 'backup-title'`;
+    async function evaluate(expression) {
+      const response = await send('Runtime.evaluate', {expression, returnByValue: true});
+      assert.equal(response.exceptionDetails, undefined, response.exceptionDetails?.exception?.description);
+      return response.result.value;
+    }
+    async function wait(expression, label) {
+      flow.lastCondition = label;
+      const deadline = Date.now() + 10_000;
+      do {
+        if (await evaluate(expression)) return;
+        await delay(100);
+      } while (Date.now() < deadline);
+      throw new Error(`Prazo excedido: ${label}`);
+    }
+    async function enter(expression, label) {
+      await wait(`Boolean((${expression}) && !(${expression}).disabled)`, label);
+      assert.ok(await evaluate(`(() => {
+        const element = ${expression};
+        element.focus();
+        window.__nexoBackupProbe?.stop();
+        window.__nexoBackupProbe = (${observeEnterActivation})(document);
+        return element === document.activeElement && document.hasFocus() && document.visibilityState === 'visible';
+      })()`), `Foco real ausente: ${label}`);
+      await dispatchPilotKey(send, 'Enter', 'Enter', 13);
+      const events = await evaluate('window.__nexoBackupProbe.read()');
+      flow.keys.push({label, events});
+      assert.deepEqual(events.map(event => event.type), ['keydown', 'keypress', 'click', 'keyup']);
+      assert.equal(events[1].charCode, 13);
+      assert.equal(events[2].detail, 0);
+      assert.ok(events.every(event => event.trusted && !event.defaultPrevented));
+    }
+    const noOverflow = () => evaluate(`Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= ${width}`);
+    await send('Page.bringToFront');
+    await enter("document.querySelector('nav button[aria-label=Mais]')", 'abrir Mais');
+    await wait(heading('Backup e restauração'), 'foco no título de backup');
+    await wait(`document.querySelector('${fileSelector}')?.disabled === false`, 'leitura e seleção disponíveis');
+    assert.ok(await noOverflow());
+    const {encodeBackup} = await import('../../v2/src/modules/financeiro/application/backup.ts');
+    const {financialBackupFixture} = await import('../../v2/src/modules/financeiro/application/backup-fixture.ts');
+    const owner = 'carteira-ficticia-v2';
+    const fixturePath = join(profile, 'backup-ficticio.json');
+    await writeFile(fixturePath, await encodeBackup(owner, financialBackupFixture(owner)));
+    async function preview() {
+      const {root} = await send('DOM.getDocument');
+      const {nodeId} = await send('DOM.querySelector', {nodeId: root.nodeId, selector: fileSelector});
+      assert.ok(nodeId, 'Seletor de arquivo ausente');
+      await send('DOM.setFileInputFiles', {nodeId, files: [fixturePath]});
+      await wait(heading('Revisar substituição'), 'foco na prévia');
+      assert.ok(await noOverflow());
+      for (const label of ['1.616,66', '300,00', '140,00', '2.056,66', 'Dados atuais', 'Dados que serão restaurados']) {
+        assert.ok(await evaluate(`document.querySelector('[aria-labelledby=backup-title]').textContent.includes(${JSON.stringify(label)})`), label);
+      }
+    }
+    await preview();
+    await capture(send, name.replace('nexo-', 'backup-'), flow);
+    await enter(button('Cancelar restauração'), 'cancelar pela prévia');
+    await wait(`document.querySelector('${fileSelector}') === document.activeElement`, 'devolução de foco ao seletor');
+    assert.ok(await evaluate("document.body.textContent.includes('Nenhuma cópia preventiva disponível.')"), 'Cancelar registrou gravação');
+    await preview();
+    await enter(button('Confirmar substituição'), 'confirmar substituição');
+    await wait("document.body.textContent.includes('Restauração confirmada e conferida.')", 'confirmação e releitura');
+    await enter(button('Revisar recuperação desta cópia'), 'revisar cópia preventiva');
+    await wait(heading('Revisar substituição'), 'foco na recuperação');
+    assert.ok(await evaluate("document.querySelector('[aria-labelledby=backup-title]').textContent.includes('cópia preventiva')"));
+    await enter(button('Cancelar restauração'), 'cancelar recuperação');
+    await enter("document.querySelector('nav button[aria-label=Início]')", 'voltar à carteira');
+    await wait("document.querySelector('[data-testid=wallet-balance]')?.textContent.includes('1.616,66')", 'saldo da geração restaurada');
+    assert.ok(await noOverflow());
+    flow.status = 'aprovado';
+  }
+
   async function check({width, blockFonts, screenshot}, result) {
     let browserContextId;
     let targetId;
@@ -808,7 +886,7 @@ async function main() {
       assert.ok(actual.scrollWidth <= width, 'Overflow horizontal');
       assert.equal(actual.positions, 6);
       assert.deepEqual(actual.active, ['Início']);
-      assert.equal(actual.disabled, 1);
+      assert.equal(actual.disabled, backupPresent ? 0 : 1);
       assert.ok(actual.budgetEnabled, 'Orçamento deve estar habilitado');
       assert.equal(actual.balance, 'R$ 0,00');
       assertWalletStorage(actual.storageAccesses, storageVersion);
@@ -832,6 +910,7 @@ async function main() {
       await activateReservePage(send, readReserve, result.reserveFlow.activation);
       await checkReserve(send, other, readReserve, width, screenshot, result);
       if (seriesPresent) await checkSeries(send, other, width, screenshot, result);
+      if (backupPresent) await checkBackup(send, width, screenshot, result);
       assertWalletStorage((await send('Runtime.evaluate', {expression: 'window.__nexoWalletStorage', returnByValue: true})).result.value, storageVersion);
       assert.deepEqual(state.errors, [], 'Erro observado durante a captura');
     } catch (error) {

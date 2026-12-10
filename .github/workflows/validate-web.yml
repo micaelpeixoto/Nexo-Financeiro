@@ -338,6 +338,45 @@ jobs:
           echo 'present=true' >> "$GITHUB_OUTPUT"
           echo "paths=${paths[*]}" >> "$GITHUB_OUTPUT"
 
+      - name: Identificar backup e restauração da 02.7-B
+        id: backup
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SERIES_PRESENT: ${{ steps.series.outputs.present }}
+        run: |
+          set -euo pipefail
+          finance=v2/src/modules/financeiro
+          ts_paths=("$finance/application/backup.ts" "$finance/application/backup-fixture.ts" "$finance/application/backup.test.ts"
+                    "$finance/infrastructure/indexeddb-backup.ts" "$finance/presentation/BackupPanel.tsx")
+          paths=("${ts_paths[@]}" .github/scripts/nexo-backup-fixture.mjs)
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "${BASE_SHA}^{commit}"
+          base_entries="$(git ls-tree "$BASE_SHA" -- "${paths[@]}")"
+          head_entries="$(git ls-tree HEAD -- "${paths[@]}")"
+          if [[ -z "$base_entries" && -z "$head_entries" ]]; then
+            for path in "${paths[@]}"; do
+              [[ ! -e "$path" && ! -L "$path" ]] || { echo "Arquivo de backup fora do HEAD: $path" >&2; exit 1; }
+            done
+            if git show HEAD:"$finance/infrastructure/nexo-database.ts" 2>/dev/null | grep -F 'const DATABASE_VERSION = 7' >/dev/null; then
+              echo "IndexedDB v7 sem backup e restauração." >&2
+              exit 1
+            fi
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$SERIES_PRESENT" == true ]] || { echo "A 02.7-B requer parcelamentos e recorrências." >&2; exit 1; }
+          for path in "${paths[@]}"; do
+            if [[ -n "$base_entries" ]]; then
+              input="$(git ls-tree "$BASE_SHA" -- "$path")"
+              [[ "$input" =~ ^100(644|755)\ blob\  ]] || { echo "Backup incompleto na base: $path" >&2; exit 1; }
+            fi
+            input="$(git ls-tree HEAD -- "$path")"
+            [[ "$input" =~ ^100(644|755)\ blob\  && -f "$path" && ! -L "$path" ]] || { echo "Backup incompleto: $path" >&2; exit 1; }
+          done
+          git show HEAD:"$finance/infrastructure/nexo-database.ts" | grep -Fx 'const DATABASE_VERSION = 7;' >/dev/null
+          echo 'present=true' >> "$GITHUB_OUTPUT"
+          echo "paths=${ts_paths[*]}" >> "$GITHUB_OUTPUT"
+
       - name: Configurar Node.js
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
         with:
@@ -398,6 +437,10 @@ jobs:
         if: ${{ !cancelled() && steps.series.outputs.present == 'true' && steps.install.outcome == 'success' }}
         run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/series.test.ts
 
+      - name: Executar os testes de backup e restauração
+        if: ${{ !cancelled() && steps.backup.outputs.present == 'true' && steps.install.outcome == 'success' }}
+        run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/backup.test.ts
+
       - name: Conferir arquivos obrigatórios no escopo do TypeScript
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outcome == 'success' && steps.contracts.outcome == 'success' && steps.finance-core.outcome == 'success' && steps.persistence.outcome == 'success' }}
         env:
@@ -407,6 +450,7 @@ jobs:
           WALLET_TS_PATHS: ${{ steps.wallet.outputs.paths }}
           RESERVE_TS_PATHS: ${{ steps.reserve.outputs.paths }}
           SERIES_TS_PATHS: ${{ steps.series.outputs.paths }}
+          BACKUP_TS_PATHS: ${{ steps.backup.outputs.paths }}
           BUDGET_TS_PATHS: ${{ steps.budget.outputs.paths }}
           PERSISTENCE_TS_PATHS: ${{ steps.persistence.outputs.paths }}
         run: |
@@ -434,6 +478,7 @@ jobs:
           required += os.environ['BUDGET_TS_PATHS'].split()
           required += os.environ['RESERVE_TS_PATHS'].split()
           required += os.environ['SERIES_TS_PATHS'].split()
+          required += os.environ['BACKUP_TS_PATHS'].split()
           listed = {os.path.abspath(line) for line in Path(sys.argv[1]).read_text().splitlines() if line}
           missing = [path for path in required if os.path.abspath(path) not in listed]
           if missing:
@@ -649,6 +694,44 @@ jobs:
                       keys[1].get('charCode') != 13 or keys[2].get('detail') != 0 or
                       not all(event['trusted'] and not event['defaultPrevented'] for event in keys)):
                       raise SystemExit(f'Ativação nativa inválida em {case["width"]}: {activation["label"]}.')
+          PYTHON
+
+      - name: Conferir evidências nativas e visuais da 02.7-B
+        if: ${{ success() && steps.backup.outputs.present == 'true' }}
+        env:
+          EVIDENCE: ${{ steps.evidence.outputs.root }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ['EVIDENCE'])
+          stages = json.loads((root / 'persistencia/persistencia.json').read_text())['stages']
+          native = ['backupSeedV6', 'backupUpgradeV7', 'backupRejectV6', 'backupBlockedAndAbortedUpgrade',
+                    'backupReview', 'backupConcurrentChange', 'backupRejectStaleReview', 'backupAtomicRestore',
+                    'backupRejectOldGeneration', 'backupLargeHistory', 'backupInvalidPreventive', 'recoverBackupAfterRestart']
+          for name in native:
+              if stages.get(name, {}).get('status') != 'aprovado':
+                  raise SystemExit(f'Cenário nativo de backup ausente ou reprovado: {name}')
+          visual = json.loads((root / 'visual/relatorio.json').read_text())['results']
+          expected = {(w, fonts) for w in [320, 360, 390] for fonts in [True, False]}
+          if len(visual) != 6 or {(case['width'], case['blockFonts']) for case in visual} != expected:
+              raise SystemExit('Combinações de backup incompletas.')
+          expected_actions = ['abrir Mais', 'cancelar pela prévia', 'confirmar substituição',
+                              'revisar cópia preventiva', 'cancelar recuperação', 'voltar à carteira']
+          for case in visual:
+              backup = case.get('backup', {})
+              screenshot = backup.get('screenshot', '')
+              keys = backup.get('keys', [])
+              if (case.get('status') != 'aprovado' or backup.get('status') != 'aprovado' or
+                  not screenshot or screenshot != Path(screenshot).name or not (root / 'visual' / screenshot).is_file() or
+                  [key.get('label') for key in keys] != expected_actions):
+                  raise SystemExit(f'Evidência visual de backup incompleta em {case["width"]}.')
+              for key in keys:
+                  events = key.get('events', [])
+                  if ([event.get('type') for event in events] != ['keydown', 'keypress', 'click', 'keyup'] or
+                      events[1].get('charCode') != 13 or events[2].get('detail') != 0 or
+                      not all(event.get('trusted') is True and event.get('defaultPrevented') is False for event in events)):
+                      raise SystemExit(f'Ativação nativa inválida em {case["width"]}: {key["label"]}.')
           PYTHON
 
       - name: Conferir tamanho conjunto das evidências
