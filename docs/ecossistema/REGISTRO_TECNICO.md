@@ -534,4 +534,35 @@ O artefato **16292166632** contém 42 arquivos e 1.854.169 bytes compactados. O 
 
 O backup local cobre somente os registros financeiros descritos para a 02.7-B e foi validado em navegador com dados fictícios. A cópia preventiva usa o mesmo armazenamento local e a recuperação depende dos dados ainda acessíveis ou de um JSON previamente exportado. O SHA-256 verifica integridade. Criptografia, autenticação, sincronização, migração de dados reais, reabertura offline da aplicação e uso em dispositivos físicos não foram validados nesta etapa.
 
-**B01–B23 estão aprovados pelo Nikola** após a revisão pós-merge. **B24 aguarda exclusivamente a integração documental autorizada e a revisão independente final.** A 02.8 permanece sem início. [Estado e critérios de saída](PLANO_MODERNIZACAO.md#027--persistência-local-e-backup)
+**B01–B23 estão aprovados pelo Nikola** após a revisão pós-merge. **B24 foi concluído** com a integração documental pelo PR #25 em `6cbcdaf4a508727967cbcea402d44b39ef2e8e9b` e a revisão independente final. B01–B24 estão aprovados conforme D86. [Estado e critérios de saída](PLANO_MODERNIZACAO.md#027--persistência-local-e-backup)
+
+## Modernização da interface da 02.8
+
+| Revisão | Resultado |
+| --- | --- |
+| R01 | Recuperou a paleta Carmim, Obsidiana e Branco Nítido, o contraste e o botão circular branco de adição. |
+| R02 | Consultou os componentes originais e refinou logotipo, cartões, filtros, formulários e cores semânticas do Extrato. |
+| R03 | Avançou no reaproveitamento da apresentação original. A fidelidade visual foi reprovada pelo proprietário. |
+| R04 | Partiu do JSX, CSS e ativos originais, adaptados aos contratos da V2. Corrigiu avisos e recuperação ocultos pelos detalhes do lançamento (F01). |
+| R05 | O Gemini elaborou a revisão visual sobre a R04. O Nikola conferiu a reaplicação e os nove arquivos. O proprietário aprovou a composição em prévia interativa e a confirmou em Android físico. A integração técnica preservou F01, corrigiu os totais do Extrato (F02), as datas do calendário (F03) e os seletores e esperas do piloto (F04). |
+| R06 | Simplificou termos e ajuda, reorganizou Reserva e Metas, centralizou transferências no Extrato e levou os limites diários gerais ao Início. |
+| R07 | Compartilhou a consulta mensal, separou histórico, previsão e disponibilidade, deslocou o saldo inicial para Mais e vinculou os atalhos de séries aos lançamentos. |
+| R08-01 | Ajustou o cartão Reserva e Metas à meta mensal de economia. Na fixture, R$ 695,00 guardados sobre meta de R$ 90,00 equivalem a 772,22% de cumprimento, R$ 605,00 acima da meta e 154,44% das receitas líquidas. |
+| R08-02 | O CI comprovou em seis combinações o fechamento de Nova meta por Escape, a devolução de foco e a preservação dos dados. O piloto parou no foco dos detalhes da primeira parcela. |
+| R08-03 | Corrigiu o foco na reativação de uma ocorrência já selecionada. Parcelamentos e recorrências passaram nas seis combinações. O fluxo visual de backup parou após a restauração, na avaliação do botão da aba ativa pelo CDP. |
+| R08-04 | Converteu o resultado do seletor do piloto em booleano. As seis combinações concluíram o backup e conferiram o saldo restaurado. |
+
+O [PR nº 26](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/26) foi integrado em **11/12/2026 às 18h12min29s**, horário de Brasília. Base `6cbcdaf4a508727967cbcea402d44b39ef2e8e9b`, HEAD `509e586ce4244cfdce6b587b46584ce0f245cd00`, merge temporário `4c4436483f440d022fa25ae4b0536e8110436aa5` e merge definitivo `923a148482402eb29d25ae922f5bd9b5b825794e`. A árvore publicada, testada e integrada é `8ed83393084cd66f3d60e10860f8747f87c0c0f8`. O diff funcional abrange 23 arquivos, +2.431/−414. A main permaneceu em `586c79d23eae66bdb9129f9427618bd9b70a7fdb`.
+
+O [CI 48873879090](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48873879090), tentativa 1, job 150297296599, aprovou **175/175 testes, 45/45 etapas, 78/78 estágios nativos e 6/6 combinações visuais**. O APK experimental serviu à aprovação visual em Android físico com dados fictícios e armazenamento separado. A validação oficial do CI foi em navegador. Autenticação, sincronização, migração de dados reais e publicação de produção permanecem fora do escopo.
+
+| Execução | Artefato | SHA-256 |
+| --- | --- | --- |
+| 48828337993 | [16547125771](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48828337993/artifacts/16547125771) | `bd87fe31cfca0a4b5a72704813374c35cf212b66345a60afc8b1d5cf49f3116c` |
+| 48859029760 | [16562607645](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48859029760/artifacts/16562607645) | `306db77232c168f72c0147b010f7b56667290d2267ddc616895028035f6005fa` |
+| 48863594131 | [16563013073](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48863594131/artifacts/16563013073) | `a615333c0e85a546310fb000bc43e0c7cd917d4335813579878db77698c1a265` |
+| 48873879090 | [16569545716](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48873879090/artifacts/16569545716) | `e19124e0588d34e521bf763784a57075cc9dbf8cb966fcfb5a315d9b0a5d13c5` |
+
+As quatro cópias locais dos artefatos foram preservadas. O CI aprovado foi reutilizado pela identidade da árvore. O custo incremental previsto foi R$ 0,00, com cobrança efetiva sem conferência nesta rodada.
+
+A V2 permanece sem PIN. O tutorial completo, o manual ilustrado, as boas-vindas e o ajuste da quebra de valores do cartão Lazer foram destinados à 02.10. A 02.9 permanece sem início. [Decisões](DECISOES.md#modernização-da-interface-da-028) · [Plano](PLANO_MODERNIZACAO.md#028--modernização-da-interface)
