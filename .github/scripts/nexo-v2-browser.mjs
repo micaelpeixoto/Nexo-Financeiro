@@ -709,7 +709,13 @@ async function main() {
     async function occurrence(title, ordinal) {
       await selectSeries(title);
       await enter(`document.querySelectorAll('[aria-label="Ocorrências da série"] button')[${ordinal - 1}]`, `selecionar ${title} ${ordinal}`);
-      await waitFor(`Boolean(document.activeElement?.closest('[aria-label="Detalhes do lançamento"]'))`, 'foco nos detalhes');
+      const occurrenceLabel = title === parcel ? `Parcela ${ordinal} de 3` : `Ocorrência ${ordinal}`;
+      await waitFor(`(() => {
+        const heading = document.activeElement;
+        const details = heading?.closest('[aria-label="Detalhes do lançamento"]');
+        return heading?.matches('[data-detail-title]') && heading.textContent === ${JSON.stringify(title)}
+          && details?.textContent.includes(${JSON.stringify(occurrenceLabel)});
+      })()`, `foco nos detalhes de ${occurrenceLabel}`);
     }
     async function confirm(label, initial = true) {
       await press(initial ? 'Confirmar série' : 'Confirmar mesma operação', label);
@@ -723,6 +729,12 @@ async function main() {
 
     const parcel = 'Parcelamento fictício';
     const annual = 'Recorrência anual fictícia';
+    async function checkOccurrenceSelection(title, first, second) {
+      const snapshot = await stable();
+      for (const ordinal of [first, first, second]) await occurrence(title, ordinal);
+      assert.deepEqual(await stable(), snapshot, 'Selecionar ocorrências alterou a carteira ou a tentativa');
+    }
+
     const before = await stable();
     await create('parcelamento', parcel);
     const prepared = await stable();
@@ -748,7 +760,8 @@ async function main() {
     assert.equal(created.attempt, undefined);
     flow.checks.confirmacaoUnica = true;
 
-    await occurrence(parcel, 1);
+    await checkOccurrenceSelection(parcel, 2, 1);
+    flow.checks.focoParcelamentoSemGravacao = true;
     await press('Registrar pagamento');
     await press('Confirmar pagamento');
     await waitFor(includes('[aria-label="Detalhes do lançamento"]', 'Desfazer pagamento'), 'primeira parcela paga');
@@ -815,7 +828,8 @@ async function main() {
 
     await create('recorrência', annual);
     await confirm('confirmar recorrência');
-    await occurrence(annual, 1);
+    await checkOccurrenceSelection(annual, 2, 1);
+    flow.checks.focoRecorrenciaSemGravacao = true;
     await press('Encerrar recorrência');
     await press('Revisar alteração da série', 'preparar encerramento');
     await atHeading('series-review-title');
@@ -897,7 +911,10 @@ async function main() {
     const {financialBackupFixture} = await import('../../v2/src/modules/financeiro/application/backup-fixture.ts');
     const owner = 'carteira-ficticia-v2';
     const fixturePath = join(profile, 'backup-ficticio.json');
-    await writeFile(fixturePath, await encodeBackup(owner, financialBackupFixture(owner)));
+    const today = await evaluate(`new Intl.DateTimeFormat('sv-SE', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date())`);
+    await writeFile(fixturePath, await encodeBackup(owner, financialBackupFixture(owner, undefined, today)));
     async function preview() {
       const {root} = await send('DOM.getDocument');
       const {nodeId} = await send('DOM.querySelector', {nodeId: root.nodeId, selector: fileSelector});
@@ -922,7 +939,18 @@ async function main() {
     assert.ok(await evaluate("document.querySelector('[aria-labelledby=backup-title]').textContent.includes('cópia preventiva')"));
     await enter(button('Cancelar restauração'), 'cancelar recuperação');
     await enter("document.querySelector('nav button[aria-label=Início]')", 'voltar à carteira');
-    await wait("document.querySelector('[data-testid=wallet-balance]')?.textContent.includes('1.616,66')", 'saldo da geração restaurada');
+    await wait("document.querySelector('nav button[aria-label=Início][aria-current=page]')", 'navegação para carteira');
+    // A criação da recorrência seleciona seu mês futuro. A recarga retorna ao mês atual.
+    const currentMonth = new Intl.DateTimeFormat('pt-BR', {month: 'long', year: 'numeric', timeZone: 'UTC'})
+      .format(new Date(`${today}T00:00:00Z`));
+    const monthIsCurrent = `document.querySelector('.header-period .period-bar [id] span')?.textContent.toLowerCase()
+      === ${JSON.stringify(currentMonth)}`;
+    if (!(await evaluate(monthIsCurrent))) {
+      await send('Page.reload', {ignoreCache: true});
+      await wait(monthIsCurrent, 'mês atual após recarregar a carteira');
+    }
+    await wait("document.querySelector('#balance-title')?.textContent === 'Saldo livre' && document.querySelector('[data-testid=wallet-balance]')?.textContent.includes('1.616,66')",
+      'saldo disponível da geração restaurada');
     assert.ok(await noOverflow());
     flow.status = 'aprovado';
   }

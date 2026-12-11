@@ -4,6 +4,7 @@ import {BACKUP_BUDGET_LIMIT, BACKUP_LIMIT, BACKUP_NODE_LIMIT, BACKUP_WALLET_LIMI
 import {financialBackupFixture, multiYearBackupFixture} from './backup-fixture.ts';
 import {reserveIndicator} from '../domain/reserve.ts';
 import {projectWallet} from '../domain/wallet.ts';
+import {monthlyWallet} from '../presentation/monthly-wallet.ts';
 
 const owner = 'backup-ficticio';
 const date = '2028-01-31T12:00:00.000Z';
@@ -23,6 +24,21 @@ test('B01/B13: preserva histórico, valores, vínculos e projeção financeira',
   assert.equal(indicator.percentage?.toFixed(2), '20.83');
   assert.equal(wallet.entries.find(entry => entry.operation.id === 'series/parcelas/1')?.operation.amount, 3334);
   assert.equal(wallet.entries.find(entry => entry.operation.id === 'series/parcelas/2')?.settlement, undefined);
+});
+
+test('R08-03: a fixture restaurada na data do piloto mostra o saldo disponível no mês atual', async () => {
+  const today = '2026-12-11';
+  const month = today.slice(0, 7);
+  const fixture = financialBackupFixture(owner, undefined, today);
+  const restored = (await decodeBackup(owner, await encodeBackup(owner, fixture))).modules.financeiro;
+  assert.equal(restored.wallet!.operations[0].kind, 'opening');
+  const wallet = projectWallet(restored.wallet!.operations);
+  const current = monthlyWallet(wallet, month, today);
+  assert.equal(current.timing, 'current');
+  assert.equal(current.beforeReference, false);
+  assert.deepEqual(current.confirmed, {free: 161666n, total: 205666n, reserve: 30000n, goals: 14000n});
+  assert.equal(restored.budget!.changes[0].month, '2026-11');
+  assert.equal(wallet.findEntry('series/recorrencia/1')?.operation.dueDate, '2027-01-11');
 });
 
 test('B01/B02: diferencia registro vazio de ausência e canoniza chaves, sem reordenar listas', async () => {

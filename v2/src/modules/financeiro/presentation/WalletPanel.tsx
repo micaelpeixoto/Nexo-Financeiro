@@ -133,15 +133,15 @@ function EntryForm({today, locked, submit}: {
   </section>;
 }
 
-function EntryDetails({entry, history, today, locked, submit, onMetas, onClose, modal, onSeries, seriesType}: {
-  onSeries: () => void; seriesType?: 'Parcelamento' | 'Recorrência';
+function EntryDetails({entry, history, today, locked, submit, onMetas, onClose, modal, onSeries, seriesType, occurrenceFocusRequest}: {
+  onSeries: () => void; seriesType?: 'Parcelamento' | 'Recorrência'; occurrenceFocusRequest: number;
   onClose: () => void; modal: boolean; onMetas: (entryId?: string) => void; entry: WalletEntry; history: readonly WalletOperation[]; today: ReturnType<typeof todayLocal>;
   locked: boolean; submit: (draft: Draft) => void;
 }) {
   const {operation, settlement} = entry;
   const [action, setAction] = useState<'settle' | 'reverse' | 'cancel' | 'undo'>();
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { if (!modal && entry.series) heading.current?.focus(); }, [modal, entry.series?.id, operation.id]);
+  useEffect(() => { if (!modal && entry.series) heading.current?.focus(); }, [modal, entry.series?.id, operation.id, occurrenceFocusRequest]);
   function submitDetail(draft: Draft) {
     submit(draft);
     if (modal) onClose();
@@ -255,6 +255,7 @@ export function WalletPanel({screen, openStore, openBudget, onNavigate, context,
   const [filters, setFilters] = useState(allEntries);
   const [showFilters, setShowFilters] = useState(false);
   const [selected, select] = useState<string>();
+  const [occurrenceFocusRequest, requestOccurrenceFocus] = useState(0);
   const [seriesId, showSeries] = useState<string>();
   const [openingOpen, setOpeningOpen] = useState(false);
   const [generation, setGeneration] = useState(0);
@@ -706,11 +707,14 @@ export function WalletPanel({screen, openStore, openBudget, onNavigate, context,
       </section>}
       {!transfersOnly && detail && <EntryDetails onClose={() => { select(undefined); showSeries(undefined); }}
         onSeries={() => showSeries(entrySeries?.seriesId)} seriesType={entrySeries ? entrySeries.mode === 'installments' ? 'Parcelamento' : 'Recorrência' : undefined} onMetas={onMetas} key={[detail.operation.id, detail.cancelled, detail.settlement?.operation.id, detail.settlement?.reversed].join(':')}
-        entry={detail} history={record?.operations ?? []} today={today} locked={locked}
+        entry={detail} history={record?.operations ?? []} today={today} locked={locked} occurrenceFocusRequest={occurrenceFocusRequest}
         modal={!detail.series && !busy && !attempt && !feedback?.error}
         submit={draft => submit(draft, !detail.series && !feedback?.error)} />}
       {!transfersOnly && focusedSeries && <SeriesDetails key={focusedSeries.seriesId} wallet={projected} today={today}
-        series={focusedSeries} entryId={selected} locked={locked} submit={submit} selectEntry={select}
+        series={focusedSeries} entryId={selected} locked={locked} submit={submit} selectEntry={id => {
+          select(id);
+          requestOccurrenceFocus(request => request + 1);
+        }}
         onClose={() => { showSeries(undefined); document.querySelector<HTMLElement>('[data-see-series], #ledger-title')?.focus(); }} />}
       {!!movements.length && <section className="wallet-card" aria-labelledby="movements-title">
         <div className="flex items-center justify-between gap-2">
