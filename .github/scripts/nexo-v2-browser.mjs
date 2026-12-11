@@ -939,7 +939,7 @@ async function main() {
     assert.ok(await evaluate("document.querySelector('[aria-labelledby=backup-title]').textContent.includes('cópia preventiva')"));
     await enter(button('Cancelar restauração'), 'cancelar recuperação');
     await enter("document.querySelector('nav button[aria-label=Início]')", 'voltar à carteira');
-    await wait("document.querySelector('nav button[aria-label=Início][aria-current=page]')", 'navegação para carteira');
+    await wait("Boolean(document.querySelector('nav button[aria-label=Início][aria-current=page]'))", 'navegação para carteira');
     // A criação da recorrência seleciona seu mês futuro. A recarga retorna ao mês atual.
     const currentMonth = new Intl.DateTimeFormat('pt-BR', {month: 'long', year: 'numeric', timeZone: 'UTC'})
       .format(new Date(`${today}T00:00:00Z`));
