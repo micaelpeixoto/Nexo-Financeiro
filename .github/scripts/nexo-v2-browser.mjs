@@ -60,7 +60,7 @@ const snapshot = `(() => {
     height: innerHeight,
     scrollWidth: Math.max(root.scrollWidth, body.scrollWidth),
     positions: nav?.children.length,
-    active: [...active].map(item => item.textContent.trim()),
+    active: [...active].map(item => item.getAttribute('aria-label')),
     budgetEnabled: Boolean(nav?.querySelector('button[aria-label="Orçamento"]:enabled')),
     disabled: nav?.querySelectorAll('button:disabled').length,
     fonts: document.fonts.status,
@@ -190,9 +190,10 @@ export function diagnoseReserveEnter(state) {
 const reserveSnapshot = `(() => {
   const panel = document.querySelector('.reserve-panel');
   const title = panel?.querySelector('h2');
-  const summary = panel?.firstElementChild;
+  const summary = panel?.querySelector('[aria-labelledby="reserve-general-title"]');
   const status = summary?.querySelector('[role="status"]')?.textContent.trim();
   const form = panel?.querySelector('form');
+  const novaMeta = panel?.querySelector('[data-testid="reserve-new-goal"]');
   const active = document.activeElement;
   const selected = document.querySelector('nav button[aria-current="page"]');
   return {
@@ -208,9 +209,11 @@ const reserveSnapshot = `(() => {
     panelMounted: Boolean(panel),
     title: title?.textContent.trim() ?? null,
     titleFocused: Boolean(title && active === title),
-    storageRead: summary?.querySelector('.reserve-balances') ? 'validada'
+    storageRead: summary?.querySelector('[data-testid="reserve-total"]') ? 'validada'
       : status === 'Dados indisponíveis.' ? 'indisponível' : panel ? 'aguardando' : 'não iniciada',
     storageStatus: status ?? null,
+    novaMetaPresent: Boolean(novaMeta),
+    novaMetaEnabled: Boolean(novaMeta && !novaMeta.disabled),
     formPresent: Boolean(form),
     formEnabled: Boolean(form?.querySelector('fieldset:enabled')),
     enterEvents: window.__nexoEnterProbe?.read() ?? [],
@@ -224,9 +227,15 @@ const activationCheck = ['documento ativo e visível', isActiveDocument];
 export const reserveChecks = [
   activationCheck,
   ['navegação selecionada', state => state.navigation === 'Metas' && state.heading === 'Reserva e Metas'],
-  ['montagem do painel', state => state.panelMounted && state.title === 'Resumo patrimonial'],
+  ['montagem do painel', state => state.panelMounted && state.title === 'Reserva e Metas'],
   ['foco no título', state => state.titleFocused],
   ['leitura do armazenamento', state => state.storageRead === 'validada'],
+  ['presença do gatilho Nova meta', state => state.novaMetaPresent],
+  ['habilitação do gatilho Nova meta', state => state.novaMetaEnabled],
+  ['formulário fechado na chegada', state => !state.formPresent],
+];
+
+export const reserveFormChecks = [
   ['presença do formulário', state => state.formPresent],
   ['habilitação do formulário', state => state.formEnabled],
 ];
@@ -428,18 +437,17 @@ async function main() {
       reserveFlow.arrival.input = diagnoseReserveEnter(reserveFlow.arrival.last ?? navigation.after);
     }
     await key('Tab', 'Tab', 9);
-    assert.equal(await evaluate('document.activeElement?.type'), 'month', 'Ordem de foco incorreta');
+    assert.equal(await evaluate('document.activeElement?.textContent.trim()'), 'Consultar dados atuais', 'Ordem de foco incorreta');
     const goalsBefore = await evaluate(`document.querySelectorAll('.reserve-goals li').length`);
-    await evaluate(`(() => {
-      const mode = document.querySelector('.reserve-panel form select');
-      mode.focus();
-    })()`);
-    const optionIndex = await evaluate(`[...document.querySelector('.reserve-panel form select').options]
-      .findIndex(option => option.value === 'create')`);
-    assert.ok(optionIndex >= 0, 'Opção Criar meta ausente');
-    await key('Home', 'Home', 36);
-    for (let index = 0; index < optionIndex; index++) await key('ArrowDown', 'ArrowDown', 40);
-    await waitFor(`!!document.querySelector('.reserve-panel input[name="target"]')`, 'formulário de meta');
+    async function openGoalForm(action) {
+      await evaluate(`document.querySelector('[data-testid="reserve-new-goal"]:enabled')?.focus()`);
+      const activation = await pressEnter(action);
+      assert.equal(activation.before.activeElement?.text, 'Nova meta', 'Gatilho Nova meta sem foco');
+      await waitForReserveChecks(readReserve, activation.form = {}, reserveFormChecks);
+      assert.ok(await evaluate(`document.querySelector('.reserve-panel dialog[open] form')?.dataset.mode === 'create'
+        && Boolean(document.querySelector('.reserve-panel input[name="target"]'))`), 'Formulário de criação e alvo ausentes');
+    }
+    await openGoalForm('abrir Nova meta');
     for (const [field, value] of [['name', 'Meta fictícia'], ['target', '999999999,99']]) {
       await evaluate(`document.querySelector('.reserve-panel input[name="${field}"]').focus()`);
       await send('Input.insertText', {text: value});
@@ -461,22 +469,57 @@ async function main() {
     };
     const consult = async () => {
       await evaluate(`[...document.querySelectorAll('.reserve-panel button')]
-        .find(button => button.textContent === 'Consultar dados atuais').focus()`);
+        .find(button => button.textContent.trim() === 'Consultar dados atuais').focus()`);
       await pressEnter('consultar dados atuais');
     };
     const textIncludes = (selector, text) =>
       `document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(text)})`;
-    const balances = '.reserve-panel > section:first-child .reserve-balances';
+    const balances = '[data-testid="reserve-total"]';
     const review = '[aria-label="Revisão da operação de reserva"]';
     const goalId = await runOther('fund');
     assert.ok(await evaluate(textIncludes(balances, 'R$ 0,00')), 'Histórico atualizou sem consulta explícita');
-    const selectedMonth = await evaluate('document.querySelector("input[type=month]").value');
     await consult();
-    for (const value of ['1.350,00', '100,00', '50,00', '1.500,00']) {
-      await waitFor(textIncludes(balances, value), 'saldo atualizado ' + value);
+    await waitFor(textIncludes(balances, '100,00'), 'reserva geral atualizada');
+    await waitFor(textIncludes('.reserve-goals', '50,00'), 'saldo da meta atualizado');
+    async function navigateReserveFlow(label) {
+      const selector = 'nav button[aria-label="' + label + '"]:enabled';
+      await evaluate('document.querySelector(' + JSON.stringify(selector) + ')?.focus()');
+      await pressEnter('abrir ' + label + ' durante consulta');
+      await waitFor('document.querySelector(\'nav button[aria-current="page"]\')?.getAttribute("aria-label") === ' +
+        JSON.stringify(label), 'navegação para ' + label);
     }
-    await waitFor(textIncludes('.reserve-panel', '30%'), 'percentual após aporte em outra aba');
-    assert.equal(await evaluate('document.querySelector("input[type=month]").value'), selectedMonth);
+    await navigateReserveFlow('Início');
+    await waitFor(textIncludes('[data-testid="wallet-balance"]', '1.350,00'), 'saldo livre após aporte');
+    await waitFor(textIncludes('[data-testid="home-total"]', '1.500,00'), 'saldo total conciliado');
+    await evaluate(`document.querySelector('.balance-details summary')?.focus()`);
+    await pressEnter('abrir detalhes do saldo');
+    await waitFor(`document.querySelector('.balance-details')?.open === true`, 'detalhes abertos');
+    for (const value of ['100,00', '50,00']) {
+      await waitFor(textIncludes('[data-testid="home-balance-details"]', value), 'saldo conciliado ' + value);
+    }
+    const monthLabel = '.header-period .period-bar [id] span';
+    const selectedMonth = await evaluate('document.querySelector(' + JSON.stringify(monthLabel) + ')?.textContent.trim()');
+    assert.ok(selectedMonth, 'Rótulo do mês de planejamento ausente');
+    await evaluate(`document.querySelector('[aria-label="Ajuda: Saldo livre"]')?.focus()`);
+    await pressEnter('abrir ajuda de saldo livre');
+    await waitFor(`document.activeElement?.matches('dialog[open] [data-detail-title]')`, 'foco na ajuda');
+    await key('Escape', 'Escape', 27);
+    await waitFor(`document.activeElement?.getAttribute('aria-label') === 'Ajuda: Saldo livre'`, 'foco devolvido à ajuda');
+    await navigateReserveFlow('Orçamento');
+    await waitFor(textIncludes('[data-testid="budget-reserve-month"]', '30%'), 'percentual após aporte em outra aba');
+    await waitFor(textIncludes(monthLabel, selectedMonth), 'mês compartilhado com Orçamento');
+    await evaluate(`document.querySelector('.header-period [aria-label="Próximo mês"]')?.focus()`);
+    await pressEnter('consultar mês futuro');
+    const futureMonth = await evaluate('document.querySelector(' + JSON.stringify(monthLabel) + ')?.textContent.trim()');
+    assert.notEqual(futureMonth, selectedMonth);
+    await navigateReserveFlow('Início');
+    await waitFor(textIncludes(monthLabel, futureMonth), 'mês futuro compartilhado com Início');
+    await waitFor(textIncludes('#balance-title', 'Saldo livre previsto'), 'saldo identificado como previsão');
+    await evaluate(`document.querySelector('.header-period [aria-label="Mês anterior"]')?.focus()`);
+    await pressEnter('voltar ao mês atual');
+    await waitFor(textIncludes(monthLabel, selectedMonth), 'mês atual restaurado');
+    await navigateReserveFlow('Metas');
+    await waitFor(textIncludes(balances, '100,00'), 'reserva disponível após voltar');
     const closing = await runOther('prepare-close', goalId);
     await consult();
     await waitFor(`document.activeElement?.textContent === 'Recuperar operação'`, 'foco na tentativa recuperada');
@@ -506,14 +549,35 @@ async function main() {
     await runOther('restore');
     await consult();
     await waitFor(textIncludes(balances, '150,00'), 'saldos restaurados após consulta válida');
-    assert.ok(await evaluate(`!!document.querySelector('.reserve-panel form fieldset:enabled')`));
+    assert.ok(await evaluate(`Boolean(document.querySelector('[data-testid="reserve-new-goal"]:enabled'))`));
+    await navigateReserveFlow('Início');
+    await waitFor(textIncludes(monthLabel, selectedMonth), 'mês de planejamento preservado');
+    await navigateReserveFlow('Metas');
+    await waitFor(textIncludes(balances, '150,00'), 'reserva após voltar do planejamento');
+    await evaluate(`document.querySelector('.reserve-goals button')?.focus()`);
+    await pressEnter('abrir detalhes da meta');
+    await waitFor(`document.activeElement?.matches('.reserve-panel dialog[open] [data-detail-title]')`, 'foco no título da meta');
+    assert.ok(await evaluate(`document.querySelector('.reserve-panel dialog[open]')?.textContent.includes('Saldo da meta')`));
+    await key('Escape', 'Escape', 27);
+    await waitFor(`document.activeElement?.matches('.reserve-goals button')`, 'foco devolvido à meta');
+    const beforeReopening = await runOther('series-state');
+    assert.equal(beforeReopening.attempt, undefined, 'Havia uma tentativa pendente antes de reabrir Nova meta');
+    await openGoalForm('reabrir formulário após restauração');
     assert.ok(await evaluate(`Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= ${width}`),
       'Overflow horizontal em Reserva e Metas');
-    assert.equal(await evaluate(`document.querySelector('nav button[aria-current="page"]')?.textContent.trim()`), 'Metas');
+    assert.equal(await evaluate(`document.querySelector('nav button[aria-current="page"]')?.getAttribute('aria-label')`), 'Metas');
     const screenshot = name.replace('nexo-', 'metas-');
     const {data} = await send('Page.captureScreenshot', {format: 'png'});
     await writeFile(join(evidence, screenshot), Buffer.from(data, 'base64'));
-    result.reserve = {status: 'aprovado', screenshot, keyboard: true, crossTab: true, invalidRead: true};
+    reserveFlow.lastCondition = 'fechar Nova meta por Escape após a captura';
+    await key('Escape', 'Escape', 27);
+    await waitFor("!document.querySelector('dialog[open]') && !document.querySelector('.reserve-panel form')",
+      'modal Nova meta fechado');
+    await waitFor("document.activeElement?.matches('[data-testid=reserve-new-goal]:enabled')",
+      'foco devolvido ao botão Nova meta');
+    assert.deepEqual(await runOther('series-state'), beforeReopening, 'Abrir e fechar Nova meta alterou a carteira ou a tentativa');
+    result.reserve = {status: 'aprovado', screenshot, keyboard: true, crossTab: true, invalidRead: true,
+      closedWithEscape: true, focusRestored: true, unchangedAfterClose: true};
   }
 
   async function checkSeries(mainTab, other, width, name, result) {
@@ -624,14 +688,34 @@ async function main() {
       assert.ok(await evaluate(`Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= ${width}`));
     }
     async function selectSeries(title) {
-      await waitFor(`[...document.querySelectorAll('#series-picker option')].some(el => el.textContent === ${JSON.stringify(title)})`, 'série no extrato');
-      const option = await evaluate(`[...document.querySelectorAll('#series-picker option')].findIndex(el => el.textContent === ${JSON.stringify(title)})`);
-      await choose('#series-picker', option);
+      const panel = 'section[aria-label="Séries de despesas"]';
+      if (await evaluate(includes(panel, title))) return;
+      const archive = byText('Ver recorrência · ' + title);
+      if (await evaluate('Boolean(' + archive + ')')) {
+        await enter(archive, 'consultar recorrência encerrada');
+      } else {
+        const entry = '[...document.querySelectorAll(".ledger-row[data-entry-series]")].find(el => el.querySelector("strong")?.textContent === ' +
+          JSON.stringify(title) + ')';
+        await waitFor('Boolean(' + entry + ')', 'lançamento vinculado no extrato');
+        const see = 'document.querySelector("[data-see-series]")';
+        if (!(await evaluate('(' + entry + ')?.getAttribute("aria-expanded") === "true"'))) {
+          await enter(entry, 'abrir lançamento de ' + title);
+        }
+        await waitFor('Boolean(' + see + ')', 'atalho da série nos detalhes');
+        await enter(see, 'consultar série vinculada');
+      }
+      await waitFor(includes(panel, title), 'série aberta pelo lançamento');
     }
     async function occurrence(title, ordinal) {
       await selectSeries(title);
       await enter(`document.querySelectorAll('[aria-label="Ocorrências da série"] button')[${ordinal - 1}]`, `selecionar ${title} ${ordinal}`);
-      await waitFor(`Boolean(document.activeElement?.closest('[aria-label="Detalhes do lançamento"]'))`, 'foco nos detalhes');
+      const occurrenceLabel = title === parcel ? `Parcela ${ordinal} de 3` : `Ocorrência ${ordinal}`;
+      await waitFor(`(() => {
+        const heading = document.activeElement;
+        const details = heading?.closest('[aria-label="Detalhes do lançamento"]');
+        return heading?.matches('[data-detail-title]') && heading.textContent === ${JSON.stringify(title)}
+          && details?.textContent.includes(${JSON.stringify(occurrenceLabel)});
+      })()`, `foco nos detalhes de ${occurrenceLabel}`);
     }
     async function confirm(label, initial = true) {
       await press(initial ? 'Confirmar série' : 'Confirmar mesma operação', label);
@@ -645,6 +729,12 @@ async function main() {
 
     const parcel = 'Parcelamento fictício';
     const annual = 'Recorrência anual fictícia';
+    async function checkOccurrenceSelection(title, first, second) {
+      const snapshot = await stable();
+      for (const ordinal of [first, first, second]) await occurrence(title, ordinal);
+      assert.deepEqual(await stable(), snapshot, 'Selecionar ocorrências alterou a carteira ou a tentativa');
+    }
+
     const before = await stable();
     await create('parcelamento', parcel);
     const prepared = await stable();
@@ -670,15 +760,17 @@ async function main() {
     assert.equal(created.attempt, undefined);
     flow.checks.confirmacaoUnica = true;
 
-    await occurrence(parcel, 1);
-    await press('Dar baixa');
-    await press('Confirmar baixa integral');
-    await waitFor(includes('[aria-label="Detalhes do lançamento"]', 'Baixado'), 'primeira parcela baixada');
+    await checkOccurrenceSelection(parcel, 2, 1);
+    flow.checks.focoParcelamentoSemGravacao = true;
+    await press('Registrar pagamento');
+    await press('Confirmar pagamento');
+    await waitFor(includes('[aria-label="Detalhes do lançamento"]', 'Desfazer pagamento'), 'primeira parcela paga');
     await occurrence(parcel, 2);
     await press('Editar somente esta');
     const changeAmount = 'section[aria-label="Séries de despesas"] input[name="amount"]';
     await type(changeAmount, '40,00');
     await press('Revisar alteração da série', 'preparar edição individual');
+    await atHeading('series-review-title');
     const editDraft = await stable();
     assert.ok((await reviewText()).includes('R$ 106,67'));
     await press('Descartar tentativa e voltar à edição', 'descartar e voltar à edição');
@@ -736,7 +828,8 @@ async function main() {
 
     await create('recorrência', annual);
     await confirm('confirmar recorrência');
-    await occurrence(annual, 1);
+    await checkOccurrenceSelection(annual, 2, 1);
+    flow.checks.focoRecorrenciaSemGravacao = true;
     await press('Encerrar recorrência');
     await press('Revisar alteração da série', 'preparar encerramento');
     await atHeading('series-review-title');
@@ -755,7 +848,7 @@ async function main() {
     await fixture('corrupt');
     await consult('consultar leitura inválida', true);
     await waitFor(includes('[role="status"]', 'Carteira indisponível.'), 'bloqueio por leitura inválida');
-    assert.ok(await evaluate(`!document.querySelector('#series-picker') && !${card(review)}`));
+    assert.ok(await evaluate(`!document.querySelector('section[aria-label="Séries de despesas"]') && !${card(review)}`));
     await enter(`document.querySelector('nav button[aria-label="Adicionar lançamento"]')`, 'verificar gravação bloqueada');
     await waitFor(`document.querySelector('button:disabled') && (${byText('Criar parcelamento ou recorrência')})?.disabled`, 'formulário bloqueado');
     await fixture('restore');
@@ -807,6 +900,10 @@ async function main() {
     const noOverflow = () => evaluate(`Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= ${width}`);
     await send('Page.bringToFront');
     await enter("document.querySelector('nav button[aria-label=Mais]')", 'abrir Mais');
+    await wait("document.activeElement.id === 'more-title'", 'foco no menu Mais');
+    await enter("[...document.querySelectorAll('.more-list button')].find(button => button.querySelector('strong')?.textContent === 'Backup e restauração')",
+      'abrir backup pelo menu');
+    flow.menuKey = flow.keys.pop();
     await wait(heading('Backup e restauração'), 'foco no título de backup');
     await wait(`document.querySelector('${fileSelector}')?.disabled === false`, 'leitura e seleção disponíveis');
     assert.ok(await noOverflow());
@@ -814,7 +911,10 @@ async function main() {
     const {financialBackupFixture} = await import('../../v2/src/modules/financeiro/application/backup-fixture.ts');
     const owner = 'carteira-ficticia-v2';
     const fixturePath = join(profile, 'backup-ficticio.json');
-    await writeFile(fixturePath, await encodeBackup(owner, financialBackupFixture(owner)));
+    const today = await evaluate(`new Intl.DateTimeFormat('sv-SE', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date())`);
+    await writeFile(fixturePath, await encodeBackup(owner, financialBackupFixture(owner, undefined, today)));
     async function preview() {
       const {root} = await send('DOM.getDocument');
       const {nodeId} = await send('DOM.querySelector', {nodeId: root.nodeId, selector: fileSelector});
@@ -839,7 +939,18 @@ async function main() {
     assert.ok(await evaluate("document.querySelector('[aria-labelledby=backup-title]').textContent.includes('cópia preventiva')"));
     await enter(button('Cancelar restauração'), 'cancelar recuperação');
     await enter("document.querySelector('nav button[aria-label=Início]')", 'voltar à carteira');
-    await wait("document.querySelector('[data-testid=wallet-balance]')?.textContent.includes('1.616,66')", 'saldo da geração restaurada');
+    await wait("Boolean(document.querySelector('nav button[aria-label=Início][aria-current=page]'))", 'navegação para carteira');
+    // A criação da recorrência seleciona seu mês futuro. A recarga retorna ao mês atual.
+    const currentMonth = new Intl.DateTimeFormat('pt-BR', {month: 'long', year: 'numeric', timeZone: 'UTC'})
+      .format(new Date(`${today}T00:00:00Z`));
+    const monthIsCurrent = `document.querySelector('.header-period .period-bar [id] span')?.textContent.toLowerCase()
+      === ${JSON.stringify(currentMonth)}`;
+    if (!(await evaluate(monthIsCurrent))) {
+      await send('Page.reload', {ignoreCache: true});
+      await wait(monthIsCurrent, 'mês atual após recarregar a carteira');
+    }
+    await wait("document.querySelector('#balance-title')?.textContent === 'Saldo livre' && document.querySelector('[data-testid=wallet-balance]')?.textContent.includes('1.616,66')",
+      'saldo disponível da geração restaurada');
     assert.ok(await noOverflow());
     flow.status = 'aprovado';
   }

@@ -5,8 +5,7 @@ import type {BackupData} from './backup.ts';
 
 export const backupFixtureDate = '2028-01-31';
 
-export function financialBackupFixture(ownerId: string, opening = 35000): BackupData {
-  const date = backupFixtureDate;
+export function financialBackupFixture(ownerId: string, opening = 35000, date = backupFixtureDate): BackupData {
   const operations: WalletOperation[] = [
     {id: 'inicial', kind: 'opening', amount: opening, referenceDate: date, confirmed: false},
     {id: 'salario', kind: 'entry', category: 'Salário', description: 'Salário fictício', amount: 240000, dueDate: date},
@@ -24,16 +23,16 @@ export function financialBackupFixture(ownerId: string, opening = 35000): Backup
       category: 'Despesas', description: 'Parcelamento fictício', amount: 10000, count: 3, firstDueDate: date},
     {id: 'pagar-parcela', kind: 'settle', entryId: 'series/parcelas/1', effectiveDate: date},
     {id: 'criar-recorrencia', kind: 'series-create', seriesId: 'recorrencia', mode: 'monthly', ruleVersion: 1,
-      category: 'Lazer', description: 'Recorrência fictícia', amount: 1234, firstDueDate: '2028-02-29'},
+      category: 'Lazer', description: 'Recorrência fictícia', amount: 1234, firstDueDate: monthlyDueDate(date, 1)},
   ];
   let wallet: WalletRecord | undefined;
   for (const operation of operations) wallet = applyWalletOperation({userId: ownerId}, wallet, operation, wallet?.revision ?? 0, date).record;
   return {
     wallet: wallet!,
     budget: {ownerId, schemaVersion: 1, revision: 2, changes: [
-      {id: 'orcamento-antigo', expectedRevision: 0, submittedOn: date, month: '2027-12', scope: 'month',
+      {id: 'orcamento-antigo', expectedRevision: 0, submittedOn: date, month: monthlyDueDate(date, -1).slice(0, 7), scope: 'month',
         correction: 'Correção fictícia', plan: {mode: 'fixed', values: {Despesas: 60000, Lazer: 10000, 'Reserva e Metas': 20000}}},
-      {id: 'orcamento-atual', expectedRevision: 1, submittedOn: date, month: '2028-01', scope: 'following',
+      {id: 'orcamento-atual', expectedRevision: 1, submittedOn: date, month: date.slice(0, 7), scope: 'following',
         plan: {mode: 'percent', values: {Despesas: 5000, Lazer: 3000, 'Reserva e Metas': 2000}}},
     ]},
     preview: {ownerId, schemaVersion: 1, revision: 1, input: {totalCents: 10000, firstDueDate: date, count: 3}},

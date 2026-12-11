@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {
   activateReservePage, diagnoseReserveEnter, dispatchPilotKey, observeEnterActivation,
-  reserveChecks, waitForReserveChecks,
+  reserveChecks, reserveFormChecks, waitForReserveChecks,
 } from './nexo-v2-browser.mjs';
 
 const ready = {
   documentFocused: true, visibility: 'visible', navigation: 'Metas', heading: 'Reserva e Metas',
-  panelMounted: true, title: 'Resumo patrimonial', titleFocused: true, storageRead: 'validada',
-  formPresent: true, formEnabled: true,
+  panelMounted: true, title: 'Reserva e Metas', titleFocused: true, storageRead: 'validada',
+  novaMetaPresent: true, novaMetaEnabled: true, formPresent: false, formEnabled: false,
 };
 
 function timing() {
@@ -41,7 +41,7 @@ test('comando CDP bem-sucedido não aprova um documento que continua sem foco re
 
 test('registra cada verificação em separado enquanto o armazenamento carrega', async () => {
   const report = {};
-  const loading = {...ready, storageRead: 'aguardando', formPresent: false, formEnabled: false};
+  const loading = {...ready, storageRead: 'aguardando', novaMetaPresent: false, novaMetaEnabled: false};
   let first = true;
   await waitForReserveChecks(async () => {
     if (!first) return ready;
@@ -52,8 +52,8 @@ test('registra cada verificação em separado enquanto o armazenamento carrega',
   const firstSatisfied = Object.fromEntries(report.steps.map(step => [step.name, step.firstSatisfiedMs]));
   assert.equal(firstSatisfied['foco no título'], 0);
   assert.equal(firstSatisfied['leitura do armazenamento'], 100);
-  assert.equal(firstSatisfied['presença do formulário'], 100);
-  assert.equal(firstSatisfied['habilitação do formulário'], 100);
+  assert.equal(firstSatisfied['presença do gatilho Nova meta'], 100);
+  assert.equal(firstSatisfied['habilitação do gatilho Nova meta'], 100);
 });
 
 test('preserva última leitura e distingue navegação, foco, armazenamento e formulário', async () => {
@@ -62,8 +62,9 @@ test('preserva última leitura e distingue navegação, foco, armazenamento e fo
     [{panelMounted: false}, 'montagem do painel'],
     [{titleFocused: false, activeElement: {tag: 'BODY'}}, 'foco no título'],
     [{storageRead: 'indisponível', alerts: ['Leitura inválida']}, 'leitura do armazenamento'],
-    [{formPresent: false}, 'presença do formulário'],
-    [{formEnabled: false}, 'habilitação do formulário'],
+    [{novaMetaPresent: false}, 'presença do gatilho Nova meta'],
+    [{novaMetaEnabled: false}, 'habilitação do gatilho Nova meta'],
+    [{formPresent: true}, 'formulário fechado na chegada'],
   ];
   for (const [failure, condition] of cases) {
     const last = {...ready, ...failure};
@@ -79,9 +80,9 @@ test('não aprova verificações que nunca estiveram satisfeitas na mesma observ
   const report = {};
   let index = 0;
   await assert.rejects(waitForReserveChecks(async () => index++ % 2 === 0
-    ? {...ready, titleFocused: false} : {...ready, formEnabled: false}, report, reserveChecks, timing()));
+    ? {...ready, titleFocused: false} : {...ready, novaMetaEnabled: false}, report, reserveChecks, timing()));
   assert.equal(report.steps.find(step => step.name === 'foco no título').firstSatisfiedMs, 100);
-  assert.equal(report.steps.find(step => step.name === 'habilitação do formulário').firstSatisfiedMs, 0);
+  assert.equal(report.steps.find(step => step.name === 'habilitação do gatilho Nova meta').firstSatisfiedMs, 0);
 });
 
 test('Enter envia um único caractere no keyDown seguido do keyUp sem texto', async () => {
@@ -170,4 +171,12 @@ test('diagnóstico separa tecla, caractere, ativação nativa e navegação', ()
   ]}), {...expected, carriageReturn: true, cancelledEvents: ['keypress']});
   assert.deepEqual(diagnoseReserveEnter({...ready, enterEvents: [down, character, nativeClick, up]}),
     {...expected, carriageReturn: true, nativeClicks: 1, navigated: true, panelMounted: true});
+});
+
+test('formulário sob demanda precisa estar montado e habilitado após o acionamento', async () => {
+  const report = {};
+  let reads = 0;
+  await waitForReserveChecks(async () => ({...ready, formPresent: reads >= 1, formEnabled: reads++ >= 2}),
+    report, reserveFormChecks, timing());
+  assert.deepEqual(report.steps.map(step => step.firstSatisfiedMs), [100, 200]);
 });
