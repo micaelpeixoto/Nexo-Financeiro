@@ -2,7 +2,7 @@
 
 ## Estado e dependências
 
-As fases 00 e 01 estão encerradas. A fase 02 está em andamento em `modernizacao/nexo-v2`. A 02.1 está concluída com T01–T10 aceitos. A 02.2 está encerrada com C01–C10 aprovados. A 02.7-A está encerrada, com P01–P13 aprovados após a integração documental pelo PR #15 e a revisão final. A 02.3 está encerrada, com L01–L15 aprovados após integração documental pelo PR #17 e revisão final. A 02.4 está encerrada, com O01–O15 aprovados após o PR documental #19 e a revisão final. A 02.5 está encerrada, com R01–R15 aprovados após o PR documental #21 e a revisão independente final. A 02.6 está encerrada, com A26-01–A26-20 aprovados após a integração documental pelo PR #23 e a revisão independente final do Nikola. A 02.7-B está integrada funcionalmente pelo PR #24, com B01–B23 aprovados. B24 aguarda integração documental autorizada e revisão independente final. A 02.8 permanece sem início. Firebase, migração de dados reais, publicação web e APK ficam fora desta etapa.
+As fases 00 e 01 estão encerradas. A fase 02 está em andamento em `modernizacao/nexo-v2`. A 02.1 está concluída com T01–T10 aceitos. A 02.2 está encerrada com C01–C10 aprovados. A 02.7-A está encerrada, com P01–P13 aprovados após a integração documental pelo PR #15 e a revisão final. A 02.3 está encerrada, com L01–L15 aprovados após integração documental pelo PR #17 e revisão final. A 02.4 está encerrada, com O01–O15 aprovados após o PR documental #19 e a revisão final. A 02.5 está encerrada, com R01–R15 aprovados após o PR documental #21 e a revisão independente final. A 02.6 está encerrada, com A26-01–A26-20 aprovados após a integração documental pelo PR #23 e a revisão independente final do Nikola. A 02.7-B está encerrada, com B01–B24 aprovados após o PR documental #25 e a revisão final. A 02.8 está integrada funcionalmente pelo PR #26 e em consolidação documental local. A 02.9 permanece sem início. Firebase, migração de dados reais e publicação de produção continuam sujeitos a autorização própria.
 
 **Organização aprovada:** manter a numeração e antecipar apenas a fundação da 02.7. A 02.1 estabelece a fundação paralela e usa contratos experimentais de leitura, testes e amostras fictícias. A 02.2 usa um adaptador em memória para provar regras. Antes de expor gravações nas subetapas 02.3 a 02.6, uma entrega 02.7-A valida persistência local, versionamento e recuperação mínima. A 02.7-B completa exportação e restauração após estabilizar o esquema usado nessas operações. Interface, usabilidade, acessibilidade e testes são validados progressivamente em cada entrega. A 02.8 e a 02.10 integram a experiência.
 
@@ -67,18 +67,18 @@ Reaproveitar React, Vite, formatação e elementos visuais conforme a [matriz](A
 
 - **02.7-A encerrada.** A integração documental do PR #15 e a revisão final completaram P13. P01–P13 estão aprovados no escopo das prévias experimentais e da recuperação transacional. [Registro técnico](REGISTRO_TECNICO.md#fundação-da-persistência-local-da-027-a)
 - **02.7-B integrada funcionalmente pelo PR #24.** Exportação JSON v1 por contexto, validação de integridade, prévia, confirmação explícita, restauração atômica e recuperação da cópia preventiva. IndexedDB v7 preserva os registros anteriores e bloqueia operações de gerações anteriores. A R01 ampliou a capacidade e manteve a exportação dos dados ativos quando somente a cópia preventiva está incompatível. [Arquitetura](ARQUITETURA.md#backup-e-restauração-segura-da-027-b) · [Decisões D81–D86](DECISOES.md#backup-e-restauração-segura-da-027-b)
-- **Aceite e saída.** O CI oficial aprovou 173/173 testes, 45/45 etapas, seis combinações visuais e 12 cenários nativos. B01–B23 estão aprovados pelo Nikola. B24 depende exclusivamente da integração documental autorizada e da revisão independente final. [Registro técnico](REGISTRO_TECNICO.md#backup-e-restauração-segura-da-027-b)
+- **Aceite e saída.** O CI oficial aprovou 173/173 testes, 45/45 etapas, seis combinações visuais e 12 cenários nativos. B01–B23 estão aprovados pelo Nikola. B24 foi concluído com a integração documental pelo PR #25 e a revisão independente final. [Registro técnico](REGISTRO_TECNICO.md#backup-e-restauração-segura-da-027-b)
 - **Limites.** Testes em navegador com dados fictícios. O JSON é legível e deve ser guardado em local privado. Criptografia, autenticação, sincronização, migração de dados reais, reabertura offline e uso em Android físico seguem fora da validação desta etapa.
 
 ## 02.8 — Modernização da interface
 
-- **Objetivo e escopo.** Integrar navegação, identidade, acessibilidade, saldo livre em destaque e feedback de baixa, gravação e erro. Aplicar os padrões essenciais desde as primeiras telas.
-- **Dependência e início.** Fluxos financeiros e persistência validados na linha de base; ambiente autorizado para renderização com fixtures.
-- **Reaproveitar ou modificar.** Reaproveitar carmim, escuro, branco, ícones, navegação e formatação. Refatorar modais e indicadores confusos. Atualizar ajuda e demonstração. Envelopes não voltam; limpeza de anexos e cards legados segue a revisão de cada fluxo. PIN permanece até a validação de segurança posterior.
-- **Risco e dados.** Perder acessibilidade ou misturar demonstração com registros reais. Executar testes em perfil fictício e conferir operação destrutiva e recuperação.
-- **Aceite, testes e saída.** Validar 320, 360 e 390 px, teclado decimal, foco, toque, texto, contraste, estados vazios e reabertura. Revisão do arquiteto e do proprietário antes de consolidar a navegação.
+- **Entrega funcional.** Navegação por ícones, identidade visual original, consulta mensal, ajuda contextual e fluxos de carteira, metas e backup integrados pelo PR #26. A V2 permanece sem PIN. O APK experimental serviu à avaliação visual em Android físico com armazenamento isolado.
+- **Aceite.** Aprovação visual pelo proprietário, revisão independente, 175/175 testes, 45/45 etapas, 78/78 estágios nativos e seis combinações visuais em 320, 360 e 390 px, com fontes permitidas e bloqueadas. O CI concluiu parcelamentos, recorrências e restauração com conferência do saldo. [Arquitetura](ARQUITETURA.md#modernização-da-interface-da-028) · [Registro técnico](REGISTRO_TECNICO.md#modernização-da-interface-da-028)
+- **Saída.** A consolidação documental está em revisão local. Publicação e integração documental dependem de autorização específica.
 
 ## 02.9 — Relatórios e inteligência determinística
+
+**Estado:** sem início.
 
 - **Objetivo e escopo.** Resumo Financeiro, Evolução Financeira e Demonstrativo Financeiro; mês atual, mês passado, ano e personalizado; CSV e sugestões por regras.
 - **Dependência e início.** Carteira, orçamento e reserva conciliados; rótulos e critérios de tela revisados. Manter IA generativa fora desta etapa.
@@ -87,6 +87,8 @@ Reaproveitar React, Vite, formatação e elementos visuais conforme a [matriz](A
 - **Aceite, testes e saída.** Painel, extrato, tabela e CSV reconciliam para o mesmo filtro. Mostrar percentual efetivamente guardado e tratar ausência de recebimentos. Testar meses sem movimento, faixas parciais e alertas determinísticos.
 
 ## 02.10 — Validação integrada e encerramento
+
+- **Pendências da 02.8.** Tutorial completo, manual ilustrado, boas-vindas e ajuste da quebra de valores monetários no cartão Lazer em telas estreitas.
 
 - **Objetivo e escopo.** Conciliar o conjunto web e revisar riscos, limitações e resultados reproduzíveis. Registrar o que fica para a fase 03.
 - **Dependência e início.** Subetapas anteriores revisadas e testes novos incluídos no fluxo de CI, mediante autorização. Definir ambiente de renderização isolado.

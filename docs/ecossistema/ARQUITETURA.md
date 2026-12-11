@@ -164,7 +164,7 @@ O escopo de cada UID inclui Financeiro, Vendas, clientes, estoque, fiados, reser
 
 O proprietário administra autorizações inicialmente pelo Firebase, sem painel administrativo. A interface normal não concede acesso aos dados de outros usuários, inclusive ao proprietário. Administradores privilegiados da infraestrutura Firebase têm capacidades administrativas que não são limitadas pelas regras comuns de segurança do aplicativo. A fase 03 definirá e validará coleções, regras, provisionamento e revogação. Este modelo conceitual deixa o esquema do banco em aberto. [Condições de segurança](https://firebase.google.com/docs/firestore/security/rules-conditions)
 
-Cache, rascunhos, estado em memória e armazenamento persistente devem ficar isolados por usuário. Ao sair ou trocar de conta, encerrar consultas e limpar a visão em memória, garantindo que a próxima sessão não leia o cache ou os rascunhos da anterior. A revogação deve bloquear novos acessos ao banco quando aplicada. Ela não recolhe arquivos já exportados nem garante remoção imediata de dados em dispositivos desconectados. Definir a política de retenção e limpeza na fase 03. Retirar PIN só após validação remota e local.
+Cache, rascunhos, estado em memória e armazenamento persistente devem ficar isolados por usuário. Ao sair ou trocar de conta, encerrar consultas e limpar a visão em memória, garantindo que a próxima sessão não leia o cache ou os rascunhos da anterior. A revogação deve bloquear novos acessos ao banco quando aplicada. Ela não recolhe arquivos já exportados nem garante remoção imediata de dados em dispositivos desconectados. Definir a política de retenção e limpeza na fase 03. A retirada do PIN do legado continua condicionada à validação remota e local. A V2 permanece sem PIN, conforme [D90](DECISOES.md#modernização-da-interface-da-028).
 
 ### Critérios de aceite da fase 03
 
@@ -197,3 +197,11 @@ Preservar o aplicativo legado e seu backup final. Após validação do novo app,
 - **A1.** Refinar nomes, fronteiras e interfaces antes das respectivas implementações. A arquitetura modular e IndexedDB como base local já estão aprovados.
 - **A2.** Definir a política de arredondamento do custo médio, reversões, lucro disponível e conflitos de rascunhos.
 - **A3.** Aprovar o piloto, as regras de proteção do cache, o contrato final de backup e o procedimento de restauração parcial antes de ativar sincronização. A data de corte permanece posterior à validação.
+
+## Modernização da interface da 02.8
+
+A camada de apresentação da V2 reaproveita a composição visual original e a identidade aprovada na R05. A navegação inferior por ícones mantém nomes acessíveis e o botão central de adição. Ajuda contextual, gestão de foco e feedback de gravação, falha e recuperação acompanham os fluxos de lançamento, metas e backup.
+
+A consulta mensal usa projeções da V2 e separa realizado, previsto e disponível. Extrato e calendário distinguem vencimento e data efetiva. O Extrato apresenta transferências internas separadamente dos totais de receita e despesa e permite acessar parcelamentos e recorrências pelos detalhes dos lançamentos. O cartão Reserva e Metas compara a economia realizada com a meta mensal, preservando as despesas do pilar em informação separada.
+
+Interfaces reutilizam os contratos financeiros e o IndexedDB v7. O menu Mais reúne saldo inicial, calendário, ajuda, demonstração isolada e backup. O backup continua acessível caso a leitura da carteira falhe. O teste visual em Android físico usou APK experimental com armazenamento separado. [Decisões da 02.8](DECISOES.md#modernização-da-interface-da-028) · [Evidências](REGISTRO_TECNICO.md#modernização-da-interface-da-028)

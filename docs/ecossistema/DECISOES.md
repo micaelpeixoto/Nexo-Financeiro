@@ -138,6 +138,14 @@
 - **D85 — Privacidade e escopo experimental.** O SHA-256 verifica integridade. O JSON permanece legível, sem criptografia ou prova de autoria. O isolamento por contexto local não substitui autenticação ou autorização. A cópia preventiva depende da disponibilidade do armazenamento local, e a recuperação após perda desse armazenamento depende de uma exportação acessível. A validação cobre navegador e dados fictícios.
 - **D86 — Encerramento da 02.7-B.** Exigir B01–B23 aprovados, incluindo CI oficial, integração funcional autorizada e revisão independente pós-merge. B24 é concluído com a integração documental autorizada e a revisão independente final. A 02.8 exige autorização própria. [Estado e critérios de saída](PLANO_MODERNIZACAO.md#027--persistência-local-e-backup)
 
+## Modernização da interface da 02.8
+
+- **D87 — Identidade visual e navegação.** Adotar a composição visual aprovada da R05, derivada dos componentes de apresentação do aplicativo original e refinada com a contribuição do Gemini. Preservar carmim, obsidiana e branco nítido, o botão central de adição e a barra inferior somente por ícones com nomes acessíveis.
+- **D88 — Consulta e terminologia financeira.** Compartilhar o mês entre as telas pertinentes, identificar histórico e previsão e distinguir saldo disponível, saldo total e orçamento. Exibir limites gerais por dia útil e corrido no Início, concentrar os movimentos no Extrato e acessar séries pelos lançamentos vinculados. Manter a configuração do saldo inicial em Mais e as proteções de D57.
+- **D89 — Reserva e Metas.** Concentrar o saldo e as ações da Reserva geral e os detalhes das metas na respectiva aba. No Orçamento, comparar o valor guardado no mês com a meta mensal de economia e exibir separadamente as despesas do pilar e o percentual da renda guardado. Preservar D70, inclusive quanto ao tratamento das transferências internas.
+- **D90 — Segurança e escopo da interface.** Manter a V2 sem PIN. Preservar o aplicativo legado e seu PIN até a validação de segurança prevista. Manter os contratos financeiros, IndexedDB v7, restauração segura, cópia preventiva e demonstração isolada e somente leitura. Preservar acesso a Backup e restauração mesmo com leitura financeira indisponível.
+- **D91 — Refinamentos e sequência.** Manter a ajuda contextual e destinar à 02.10 o tutorial completo, o manual ilustrado, as boas-vindas e o ajuste da quebra de valores monetários do cartão Lazer em telas estreitas. Manter a 02.9 sem início até autorização específica.
+
 ## Questões para revisão
 
 - **P01 — Hub e Compras.** Manter em avaliação até existir uma necessidade demonstrada. A arquitetura de app único foi decidida em D18.
