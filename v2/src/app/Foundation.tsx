@@ -1,5 +1,7 @@
+import {OriginalHeader, PeriodBar} from './LegacyPresentation';
+import {OriginalNavigation, type TabType} from './OriginalNavigation';
+import {ArrowLeft} from 'lucide-react';
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {LayoutDashboard, Menu, PieChart, Plus, Receipt, Target} from 'lucide-react';
 import {openIndexedDbWallets} from '../modules/financeiro/infrastructure/indexeddb-wallets';
 import {WalletPanel, type WalletScreen} from '../modules/financeiro/presentation/WalletPanel';
 
@@ -11,21 +13,27 @@ import {ReservePanel} from '../modules/financeiro/presentation/ReservePanel';
 import {BackupPanel, backupChannel} from '../modules/financeiro/presentation/BackupPanel';
 import {openIndexedDbBackup} from '../modules/financeiro/infrastructure/indexeddb-backup';
 
-type Screen = WalletScreen | 'orcamento' | 'metas' | 'backup';
+import {CalendarPanel, DemoPanel, HelpPanel, MoreMenu, moreTitle, type MoreScreen} from './MorePanel';
+
+type Screen = WalletScreen | 'orcamento' | 'metas' | 'mais' | MoreScreen;
+const titles: Record<Screen, string> = {
+  inicio: 'Carteira pessoal', extrato: 'Extrato', novo: 'Novo lançamento', orcamento: 'Orçamento',
+  metas: 'Reserva e Metas', mais: 'Mais', backup: moreTitle('backup'), calendario: moreTitle('calendario'),
+  'saldo-inicial': moreTitle('saldo-inicial'), ajuda: moreTitle('ajuda'), demonstracao: moreTitle('demonstracao'),
+};
 const owner = {userId: 'carteira-ficticia-v2'};
-const navigation: {label: string; icon: typeof Plus; screen?: Screen; add?: boolean; description?: string}[] = [
-  {label: 'Início', icon: LayoutDashboard, screen: 'inicio'},
-  {label: 'Extrato', icon: Receipt, screen: 'extrato'},
-  {label: 'Adicionar lançamento', icon: Plus, add: true, screen: 'novo'},
-  {label: 'Orçamento', icon: PieChart, screen: 'orcamento'},
-  {label: 'Metas', icon: Target, screen: 'metas', description: 'Reserva e Metas'},
-  {label: 'Mais', icon: Menu, screen: 'backup'},
-];
+const tabScreens: Record<TabType, Screen> = {
+  dashboard: 'inicio', transactions: 'extrato', budgets: 'orcamento', goals: 'metas', menu: 'mais',
+};
 
 export function Foundation() {
+  const [month, setMonth] = useState(() => todayLocal().slice(0, 7));
   const [screen, setScreen] = useState<Screen>('inicio');
   const [reserveEntry, setReserveEntry] = useState<string>();
-  const walletScreen = screen !== 'metas' && screen !== 'orcamento' && screen !== 'backup';
+  const walletScreen = screen === 'inicio' || screen === 'extrato' || screen === 'novo' || screen === 'saldo-inicial';
+  const requiresStorage = walletScreen || screen === 'orcamento' || screen === 'metas' || screen === 'calendario';
+  const moreSubscreen = screen === 'backup' || screen === 'saldo-inicial' || screen === 'calendario' || screen === 'ajuda' || screen === 'demonstracao';
+  const moreArea = screen === 'mais' || moreSubscreen;
   const [generation, setGeneration] = useState<number>();
   const channel = useRef<BroadcastChannel | undefined>(undefined);
   const refresh = useRef<() => void>(() => {});
@@ -83,25 +91,38 @@ export function Foundation() {
   useEffect(() => {
     if (!shouldFocus.current) return;
     shouldFocus.current = false;
-    main.current?.querySelector<HTMLElement>('[data-current-screen] h2[tabindex="-1"]')?.focus();
+    const title = main.current?.querySelector<HTMLElement>('[data-current-screen] h2[tabindex="-1"]:not([hidden])')
+      ?? main.current?.querySelector<HTMLElement>('h1');
+    title?.focus();
   }, [screen]);
 
   return <>
-    <header className="shell-header">
-      <div className="shell-width flex items-center gap-3">
-        <span className="brand-mark" aria-hidden="true">N</span>
-        <span className="text-sm font-extrabold">Nexo Financeiro</span>
-      </div>
-    </header>
+    <OriginalHeader>
+      {(screen === 'inicio' || screen === 'extrato' || screen === 'orcamento' || screen === 'calendario') &&
+        <PeriodBar month={month} onChange={setMonth} />}
+    </OriginalHeader>
 
-    <main id="inicio" ref={main} className="shell-width wallet">
-      <p className="environment-label">Ambiente de desenvolvimento</p>
-      <h1 id="foundation-title" className="text-3xl font-extrabold tracking-tight">{screen === 'orcamento' ? 'Orçamento' : screen === 'metas' ? 'Reserva e Metas' : screen === 'backup' ? 'Backup e restauração' : 'Carteira pessoal'}</h1>
-      {generation === undefined && screen !== 'backup' &&
-        <p role="status">Aguardando uma leitura válida da base local. Consulte Mais para opções de backup.</p>}
+    <main id="inicio" ref={main} className="max-w-md mx-auto w-full wallet original-main" data-screen={screen}>
+      <p className="environment-label sr-only">Ambiente de desenvolvimento</p>
+      <h1 id="foundation-title" tabIndex={-1} className="screen-title">{titles[screen]}</h1>
+      {moreSubscreen && (
+        <div className="subscreen-bar flex items-center justify-between gap-2 px-1">
+          <button
+            type="button"
+            onClick={() => navigate('mais')}
+            className="subscreen-back inline-flex items-center gap-1.5 text-xs font-bold text-slate-200 hover:text-white"
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>Voltar ao menu Mais</span>
+          </button>
+          <span className="text-[11px] font-semibold text-slate-400">{titles[screen]}</span>
+        </div>
+      )}
+      {generation === undefined && requiresStorage &&
+        <p className="wallet-card wallet-feedback" role="status">Aguardando uma leitura válida da base local. Consulte Mais para opções de backup.</p>}
       {generation !== undefined && <Fragment key={generation}>
         <div className="wallet-screens" hidden={!walletScreen} data-current-screen={walletScreen ? '' : undefined}>
-          <WalletPanel screen={walletScreen ? screen : 'inicio'} active={walletScreen} context={context} openStore={openIndexedDbWallets} onNavigate={navigate}
+          <WalletPanel screen={walletScreen ? screen : 'inicio'} active={walletScreen} month={month} onMonthChange={setMonth} context={context} openStore={openIndexedDbWallets} openBudget={openIndexedDbBudgets} onNavigate={navigate}
             onMetas={entryId => { setReserveEntry(entryId); navigate('metas'); }} />
         </div>
         {screen === 'metas' && <div data-current-screen>
@@ -109,25 +130,21 @@ export function Foundation() {
             openStore={openIndexedDbWallets} getToday={todayLocal} />
         </div>}
         {screen === 'orcamento' && <div data-current-screen>
-          <BudgetPanel context={context} getToday={todayLocal} openStore={openIndexedDbBudgets} openWallets={openIndexedDbWallets} />
+          <BudgetPanel month={month} context={context} getToday={todayLocal} openStore={openIndexedDbBudgets} openWallets={openIndexedDbWallets} />
         </div>}
       </Fragment>}
+      {screen === 'mais' && <div data-current-screen><MoreMenu navigate={navigate} /></div>}
+      {screen === 'ajuda' && <div data-current-screen><HelpPanel /></div>}
+      {screen === 'demonstracao' && <div data-current-screen><DemoPanel /></div>}
+      {screen === 'calendario' && generation !== undefined && <div data-current-screen key={generation}><CalendarPanel month={month} onMonthChange={setMonth} context={context} /></div>}
       {screen === 'backup' && <div data-current-screen><BackupPanel context={owner} generation={generation} onRestored={restored} /></div>}
     </main>
 
-    <footer className="shell-footer">
-      <nav aria-label="Navegação principal" className="shell-width grid grid-cols-6">
-        {navigation.map(({label, icon: Icon, screen: destination, add, description}) => (
-          <button key={label} type="button" disabled={!destination}
-            onClick={() => { if (destination) { setReserveEntry(undefined); navigate(destination); } }}
-            aria-current={destination === screen ? 'page' : undefined}
-            className={`nav-item${add ? ' nav-add' : ''}${destination === screen ? ' nav-current' : ''}`}
-            aria-label={destination ? label : (description ?? label) + ' — indisponível'}>
-            <Icon size={add ? 25 : 21} aria-hidden="true" />
-            {!add && <span>{label}</span>}
-          </button>
-        ))}
-      </nav>
-    </footer>
+    <OriginalNavigation
+      activeTab={screen === 'novo' ? 'new' : moreArea ? 'menu' : screen === 'metas' ? 'goals'
+        : screen === 'orcamento' ? 'budgets' : screen === 'extrato' ? 'transactions' : 'dashboard'}
+      onSelectTab={tab => { setReserveEntry(undefined); navigate(tabScreens[tab]); }}
+      onOpenNewTransaction={() => { setReserveEntry(undefined); navigate('novo'); }}
+    />
   </>;
 }

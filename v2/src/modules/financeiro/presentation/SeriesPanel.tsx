@@ -1,6 +1,8 @@
+import {RecordIdentifiers} from '../../../app/LegacyPresentation';
 import {useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
 import {formatBrazilianDate, parseBrazilianDate} from '../../../shared/dates/civil-date.ts';
 import {formatBRL, parseBRLCents} from '../../../shared/money/money.ts';
+import {formatAggregateBRL as describeMoney} from './wallet-views.ts';
 import {expenseCategories, entryStatus, type ExpenseCategory, type projectWallet} from '../domain/wallet.ts';
 import {occurrenceId, type SeriesOperation, type SeriesCreate} from '../domain/series.ts';
 
@@ -8,8 +10,6 @@ type Projection = ReturnType<typeof projectWallet>;
 type Draft<T = SeriesOperation> = T extends SeriesOperation ? Omit<T, 'id'> : never;
 type Submit = (draft: Draft) => void;
 const date = formatBrazilianDate;
-const integer = new Intl.NumberFormat('pt-BR');
-const describeMoney = (amount: bigint) => `R$ ${integer.format(amount / 100n)},${String(amount % 100n).padStart(2, '0')}`;
 const seriesType = {installments: 'Parcelamento', monthly: 'Recorrência mensal', yearly: 'Recorrência anual'};
 const actionLabel: Record<SeriesOperation['kind'], string> = {
   'series-create': 'Criação da série', 'series-edit': 'Edição individual', 'series-cancel': 'Cancelamento individual',
@@ -67,28 +67,25 @@ export function SeriesCreateForm({today, locked, submit}: {today: string; locked
   </section>;
 }
 
-export function SeriesList({wallet, today, locked, submit, selectEntry}: {
-  wallet: Projection; today: Parameters<typeof entryStatus>[1]; locked: boolean; submit: Submit; selectEntry: (id: string) => void;
+export function SeriesDetails({wallet, series, entryId, today, locked, submit, selectEntry, onClose}: {
+  wallet: Projection; series: SeriesCreate; entryId?: string; today: Parameters<typeof entryStatus>[1];
+  locked: boolean; submit: Submit; selectEntry: (id: string) => void; onClose: () => void;
 }) {
-  const [seriesId, selectSeries] = useState('');
-  const [start, setStart] = useState(1);
-  const [target, setTarget] = useState('');
+  const seriesId = series.seriesId;
+  const selection = entryId ? wallet.findEntry(entryId) : undefined;
+  const first = selection?.series?.ordinal ?? 1;
+  const [start, setStart] = useState(() => Math.floor((first - 1) / 24) * 24 + 1);
   const [action, setAction] = useState<'edit' | 'cancel' | 'edit-future' | 'cancel-future' | 'end'>();
-  const series = wallet.series.find(item => item.seriesId === seriesId);
-  if (!wallet.series.length) return null;
-  const page = series ? wallet.seriesPage(seriesId, start, 25) : [];
-  const selection = wallet.findEntry(target);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
+  const page = wallet.seriesPage(seriesId, start, 25);
   const history = wallet.seriesHistory(seriesId);
   const closing = [...history].reverse().find(event => event.operation.kind === 'series-end')?.operation;
   return <section className="wallet-card" aria-label="Séries de despesas">
-    <h3>Séries de despesas</h3>
-    <label>Consultar série<select id="series-picker" value={seriesId} onChange={e => {
-      selectSeries(e.target.value); setStart(1); setTarget(''); setAction(undefined);
-    }}>
-      <option value="">Selecione</option>
-      {wallet.series.map(s => <option key={s.seriesId} value={s.seriesId}>{s.description}</option>)}
-    </select></label>
-    {series && <>
+    <div className="flex items-center justify-between gap-2">
+      <h3 tabIndex={-1} ref={heading}>{seriesType[series.mode]}</h3>
+      <button type="button" className="compact-action" onClick={onClose}>Fechar consulta</button>
+    </div>
       <SeriesIdentity series={series} />
       {closing?.kind === 'series-end' && <p>Recorrência encerrada a partir da ocorrência {closing.ordinal}
         {' para vencimentos posteriores a '}{date(closing.reviewedOn)}. O histórico e as ocorrências preservadas continuam disponíveis.</p>}
@@ -98,7 +95,7 @@ export function SeriesList({wallet, today, locked, submit, selectEntry}: {
         <ol className="wallet-audit" aria-label="Histórico da série">{history.map(({operation, previous, current, impact}) =>
           <li key={operation.id}>
             <strong>{actionLabel[operation.kind]}{'ordinal' in operation && ` · Ocorrência ${operation.ordinal}`}</strong>
-            <span>Operação {operation.id}</span>
+            <RecordIdentifiers>Operação {operation.id}</RecordIdentifiers>
             {operation.kind === 'series-create' && <p>Vencimento inicial em {date(operation.firstDueDate)} · {formatBRL(operation.amount)}
               {operation.mode !== 'installments' && ' por ocorrência'}</p>}
             {previous && <TermsChange previous={previous} current={current} />}
@@ -108,11 +105,11 @@ export function SeriesList({wallet, today, locked, submit, selectEntry}: {
       {page.length === 0 && <p>Nenhuma ocorrência neste intervalo.</p>}
       <ul className="wallet-list" aria-label="Ocorrências da série">{page.slice(0,24).map(e =>
         <li key={e.operation.id}><button onClick={() => {
-          selectEntry(e.operation.id); setTarget(e.operation.id); setAction(undefined);
+          selectEntry(e.operation.id); setAction(undefined);
         }}>
           <strong>{e.series?.total ? `Parcela ${e.series.ordinal} de ${e.series.total}` : `Ocorrência ${e.series?.ordinal}`}</strong>
           <span>{formatBRL(e.operation.amount)}</span>
-          <small>{entryStatus(e, today)} · Vence em {date(e.operation.dueDate)}</small>
+          <small>{e.settlement ? 'Pago' : entryStatus(e, today)} · Vence em {date(e.operation.dueDate)}</small>
         </button></li>)}</ul>
       {start > 1 && <button onClick={() => setStart(1)}>Voltar ao início da série</button>}
       {page.length > 24 && <button onClick={() => setStart(page[24].series!.ordinal)}>Próximas ocorrências</button>}
@@ -125,7 +122,7 @@ export function SeriesList({wallet, today, locked, submit, selectEntry}: {
         <button disabled={locked} onClick={() => setAction('cancel-future')}>Cancelar futuras pendentes</button>
         {series.mode !== 'installments' && <button disabled={locked} onClick={() => setAction('end')}>Encerrar recorrência</button>}
       </div>}
-      {selection?.series?.id === seriesId && action && <Form key={action + target} locked={locked} onReview={data => {
+      {selection?.series?.id === seriesId && action && <Form key={action + entryId} locked={locked} onReview={data => {
         const {ordinal} = selection.series!;
         const common = {seriesId, ordinal};
         const givenAmount = String(data.get('amount') ?? '');
@@ -152,7 +149,6 @@ export function SeriesList({wallet, today, locked, submit, selectEntry}: {
         {action === 'edit' && <label>Novo vencimento<input name="dueDate" required defaultValue={date(selection.operation.dueDate)} /></label>}
         <button type="submit">Revisar alteração da série</button>
       </Form>}
-    </>}
   </section>;
 }
 
@@ -162,7 +158,7 @@ function SeriesIdentity({series}: {series: SeriesCreate}) {
     <p>Primeiro vencimento em {date(series.firstDueDate)}
       {series.mode === 'installments' ? ` · ${series.count} parcela(s) mensais` :
         series.endDate ? ` · Término nominal em ${date(series.endDate)}` : ' · Sem término nominal'}</p>
-    <p>ID da série: {series.seriesId}</p>
+    <RecordIdentifiers>ID da série {series.seriesId}</RecordIdentifiers>
   </>;
 }
 
@@ -172,7 +168,7 @@ function SeriesTotals({totals}: {totals: ReturnType<Projection['seriesSummary']>
   return <dl className="wallet-summary">
     <div><dt>Total original</dt><dd>{value(totals.original)}</dd></div>
     <div><dt>Total vigente</dt><dd>{value(totals.current)}</dd></div>
-    <div><dt>Total nominal baixado</dt><dd>{value(totals.paid)}</dd></div>
+    <div><dt>Total dos pagamentos originais</dt><dd>{value(totals.paid)}</dd></div>
     <div><dt>Total pendente</dt><dd>{value(totals.pending)}</dd></div>
   </dl>;
 }

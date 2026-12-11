@@ -22,7 +22,7 @@ function Figures({data}: {data: BackupData}) {
     <div><dt>Operações da carteira</dt><dd>{info.operations}{data.wallet === null && ' · sem registro'}</dd></div>
     <div><dt>Saldo livre</dt><dd>{formatBRL(info.free)}</dd></div>
     <div><dt>Reserva geral</dt><dd>{formatBRL(info.reserve)}</dd></div>
-    <div><dt>Patrimônio</dt><dd>{formatBRL(info.patrimony)}</dd></div>
+    <div><dt>Saldo total</dt><dd>{formatBRL(info.patrimony)}</dd></div>
     <div><dt>Configurações de orçamento</dt><dd>{info.budgets}{data.budget === null && ' · sem registro'}</dd></div>
     <div><dt>Séries</dt><dd>{info.series}</dd></div>
     <div><dt>Prévia experimental</dt><dd>{info.preview ? 'Presente' : 'Sem registro'}</dd></div>
