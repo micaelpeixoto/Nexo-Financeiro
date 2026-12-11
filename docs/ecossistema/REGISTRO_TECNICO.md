@@ -497,4 +497,41 @@ Os bundles das fases 00 e 01 estavam acessíveis e passaram em `git bundle verif
 
 A validação cobre navegador e armazenamento local com dados fictícios. A conferência de Android abrange a integridade dos assets. Autenticação, criptografia, sincronização remota, restauração completa, migração de dados reais, reabertura offline da aplicação e uso em dispositivos físicos permanecem fora das evidências da 02.6.
 
-**A26-01–A26-19 estão aprovados.** A26-20 está parcialmente atendido até a consolidação documental autorizada, sua integração e a revisão independente final do Nikola. A 02.7-B permanece sem início. [Estado e critérios](PLANO_MODERNIZACAO.md#026--parcelamentos-e-recorrências)
+**A26-01–A26-20 estão aprovados.** A integração documental do PR nº 23 ocorreu em 08/12/2026 às 17h28min02s, em Brasília, no merge `53d36d0175e4b534ddc6c8c8539899523e311475`. A revisão independente final do Nikola completou A26-20 conforme D79 e encerrou a 02.6. [PR nº 23](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/23) · [Estado e critérios](PLANO_MODERNIZACAO.md#026--parcelamentos-e-recorrências)
+
+**Pendência técnica do piloto do PR nº 23.** Na primeira tentativa, F01 apareceu em 320 px durante a leitura da revisão individual e F02 em 360 e 390 px com fontes bloqueadas, durante a seleção por teclado. A segunda tentativa passou na mesma árvore. A hipótese de leitura prematura e os timeouts de seleção permanecem registrados. A causa definitiva segue indeterminada, mesmo após a aprovação dos cenários no CI posterior da 02.7-B. [Execução documental](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48149659629) · [Job da segunda tentativa](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48149659629/job/147782530109)
+
+
+## Backup e restauração segura da 02.7-B
+
+### Implementação e correções da R01
+
+NNN01–NNN07 autorizaram o backup JSON v1, o IndexedDB v7, os fluxos de prévia, exportação e restauração, os testes locais e a extensão do CI. OOO01–OOO04 autorizaram a R01 após a revisão independente. A diretriz D80 orienta a prioridade e a proporcionalidade das verificações. [Arquitetura implementada](ARQUITETURA.md#backup-e-restauração-segura-da-027-b) · [Decisões D81–D86](DECISOES.md#backup-e-restauração-segura-da-027-b)
+
+| Ocorrência | Correção e evidência |
+| --- | --- |
+| F01, P0 | Ampliou os limites do formato para históricos multianuais. A fixture de dez anos com 24.013 operações foi exportada e relida integralmente. O IndexedDB real verificou exportação, restauração e recuperação da cópia preventiva com 6.013 operações. |
+| F02, P1 | Separou a validação da cópia preventiva da exportação do estado ativo íntegro. O teste nativo preservou o registro incompatível e bloqueou sua recuperação e substituição. O download pela interface foi confirmado com cópia incompatível e 6.013 operações válidas. |
+
+### Integração funcional e CI
+
+A publicação PPP01–PPP04 abriu o PR nº 24. Após revisão independente e autorização QQQ01–QQQ05, o merge convencional foi integrado em **10/12/2026 às 20h53min54s BRT**. A conferência pós-merge confirmou os 18 blobs e o diff de +1.288/−56. Somente `modernizacao/nexo-v2` avançou. [PR nº 24](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/24)
+
+| Referência | SHA |
+| --- | --- |
+| Base anterior e primeiro pai | `53d36d0175e4b534ddc6c8c8539899523e311475` |
+| HEAD aprovado e segundo pai | `714fbec733e924f41d1c52e7d434b9cf5d486088` |
+| Merge temporário testado | `438daf9a980686f8c2fd752f24c1bc1c2a35e428` |
+| Merge definitivo | `83a8833a129e4cac41a30c7f66545526272741f5` |
+| Árvore aprovada, testada e integrada | `15acda7c47226c8c30f92dbc405f57d5229b5c3d` |
+| Main preservada | `586c79d23eae66bdb9129f9427618bd9b70a7fdb` |
+
+O **CI 48317526005**, tentativa 1, job **148350846653**, aprovou **173/173 testes**, **45/45 etapas**, **6/6 combinações visuais** e **12/12 cenários nativos da 02.7-B**. Passaram 38 caminhos TypeScript, dois builds isolados, coexistência, migração v6→v7, rejeição de clientes antigos, testes de concorrência e recuperação no mesmo perfil após reinício completo do Chrome. A integridade do lockfile e dos assets Android foi conferida. A identidade integral da árvore permitiu reutilizar o CI após o merge. O bloqueio SUID do Chromium local permaneceu uma limitação do ambiente local. [Execução oficial](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48317526005) · [Job e logs](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48317526005/job/148350846653)
+
+### Evidências, limites e saída
+
+O artefato **16292166632** contém 42 arquivos e 1.854.169 bytes compactados. O SHA-256 da cópia baixada e reconferida na integração coincide com o digest oficial, `62e480cea52283b4be12c49263580faa346ef39cb0cb070427fa97f6f03a8ab4`. O proprietário confirmou a **preservação permanente** e o **custo adicional efetivo de R$ 0,00**. Os pacotes anteriores foram preservados. Os bundles das fases 00 e 01 passaram em `git bundle verify` na integração. O bundle da fundação 02.1 permanece preservado segundo o proprietário, com geração e restauração registradas na 02.1. A cópia desse bundle não estava acessível para conferência local. [Artefato oficial](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/48317526005/artifacts/16292166632)
+
+O backup local cobre somente os registros financeiros descritos para a 02.7-B e foi validado em navegador com dados fictícios. A cópia preventiva usa o mesmo armazenamento local e a recuperação depende dos dados ainda acessíveis ou de um JSON previamente exportado. O SHA-256 verifica integridade. Criptografia, autenticação, sincronização, migração de dados reais, reabertura offline da aplicação e uso em dispositivos físicos não foram validados nesta etapa.
+
+**B01–B23 estão aprovados pelo Nikola** após a revisão pós-merge. **B24 aguarda exclusivamente a integração documental autorizada e a revisão independente final.** A 02.8 permanece sem início. [Estado e critérios de saída](PLANO_MODERNIZACAO.md#027--persistência-local-e-backup)
