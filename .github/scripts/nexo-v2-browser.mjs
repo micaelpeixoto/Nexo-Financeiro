@@ -560,6 +560,8 @@ async function main() {
     assert.ok(await evaluate(`document.querySelector('.reserve-panel dialog[open]')?.textContent.includes('Saldo da meta')`));
     await key('Escape', 'Escape', 27);
     await waitFor(`document.activeElement?.matches('.reserve-goals button')`, 'foco devolvido à meta');
+    const beforeReopening = await runOther('series-state');
+    assert.equal(beforeReopening.attempt, undefined, 'Havia uma tentativa pendente antes de reabrir Nova meta');
     await openGoalForm('reabrir formulário após restauração');
     assert.ok(await evaluate(`Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= ${width}`),
       'Overflow horizontal em Reserva e Metas');
@@ -567,7 +569,15 @@ async function main() {
     const screenshot = name.replace('nexo-', 'metas-');
     const {data} = await send('Page.captureScreenshot', {format: 'png'});
     await writeFile(join(evidence, screenshot), Buffer.from(data, 'base64'));
-    result.reserve = {status: 'aprovado', screenshot, keyboard: true, crossTab: true, invalidRead: true};
+    reserveFlow.lastCondition = 'fechar Nova meta por Escape após a captura';
+    await key('Escape', 'Escape', 27);
+    await waitFor("!document.querySelector('dialog[open]') && !document.querySelector('.reserve-panel form')",
+      'modal Nova meta fechado');
+    await waitFor("document.activeElement?.matches('[data-testid=reserve-new-goal]:enabled')",
+      'foco devolvido ao botão Nova meta');
+    assert.deepEqual(await runOther('series-state'), beforeReopening, 'Abrir e fechar Nova meta alterou a carteira ou a tentativa');
+    result.reserve = {status: 'aprovado', screenshot, keyboard: true, crossTab: true, invalidRead: true,
+      closedWithEscape: true, focusRestored: true, unchangedAfterClose: true};
   }
 
   async function checkSeries(mainTab, other, width, name, result) {
