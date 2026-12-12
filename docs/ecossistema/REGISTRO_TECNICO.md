@@ -565,4 +565,39 @@ O [CI 48873879090](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs
 
 As quatro cópias locais dos artefatos foram preservadas. O CI aprovado foi reutilizado pela identidade da árvore. O custo incremental previsto foi R$ 0,00, com cobrança efetiva sem conferência nesta rodada.
 
-A V2 permanece sem PIN. O tutorial completo, o manual ilustrado, as boas-vindas e o ajuste da quebra de valores do cartão Lazer foram destinados à 02.10. A 02.9 permanece sem início. [Decisões](DECISOES.md#modernização-da-interface-da-028) · [Plano](PLANO_MODERNIZACAO.md#028--modernização-da-interface)
+A V2 permanece sem PIN. O tutorial completo, o manual ilustrado, as boas-vindas e o ajuste da quebra de valores do cartão Lazer foram destinados à 02.10. A 02.8 recebeu integração documental pelo PR #27 em `267f891c8f4c7218ea9dd122cc8d5ae190852b2f`, base oficial da 02.9. [Decisões](DECISOES.md#modernização-da-interface-da-028) · [Plano](PLANO_MODERNIZACAO.md#028--modernização-da-interface)
+
+## Relatórios e inteligência determinística da 02.9
+
+| Entrega | Resultado |
+| --- | --- |
+| REL01–REL10 | Planejamento e implementação das três visões, períodos, CSV e cinco regras da Inteligência do Momento. Dívidas anteriores à abertura permaneceram elegíveis aos alertas. Despesas negativas ficaram à esquerda do zero no gráfico. |
+| REL13–REL17 | A R01 unificou a leitura do Início e da Inteligência, corrigiu o seletor das três visões, reforçou a proteção do CSV concorrente e acrescentou a cobertura do CI. Foi gerado APK experimental com armazenamento isolado e dados fictícios. |
+| REL18–REL20 | O Gemini forneceu o patch visual de dois arquivos, conferidos byte a byte com a entrega antes dos ajustes. O Codex integrou o patch, corrigiu os sinais e cores semânticas e retirou o mínimo artificial de 4% das barras dos pilares. A aparência aprovada foi preservada. |
+| REL22–REL30 | Publicação e integração funcional autorizadas pelo proprietário. O Codex publicou e integrou a árvore aprovada e reuniu as evidências para revisão independente do Nikola. |
+| REL31–REL35 | Consolidação local dos cinco documentos para revisão independente. A publicação e a integração documental exigem autorização própria. |
+
+O [PR nº 28](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/28) foi integrado em **12/12/2026 às 14h10min48s**, horário de Brasília. Base `267f891c8f4c7218ea9dd122cc8d5ae190852b2f`, HEAD `e2ab5918d08ab7de564801e9452dd3fa40e5b6f8`, merge temporário `b15753ff1ed722fd3b03c176789bc59d82f924d7` e [merge definitivo](https://github.com/micaelpeixoto/Nexo-Financeiro/commit/a8425b2f321b6642fe5d752a4dabaac405d8ddc3) `a8425b2f321b6642fe5d752a4dabaac405d8ddc3`. A árvore `24370301b64cdcca573dea770a692830f06c7275` coincide integralmente entre HEAD, merge temporário e definitivo. O diff funcional contém 14 arquivos, +2.094/−66. A main, a branch de origem, os backups e as demais branches e tags foram preservados.
+
+### Validação e critérios da 02.9
+
+O [CI 49001172669](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/49001172669), tentativa 1, job 150718022219, aprovou **48/48 etapas, 183/183 testes, 42 caminhos TypeScript obrigatórios, dois builds, 6/6 combinações visuais acumuladas e 4/4 cenários nativos de relatórios**. Passaram também as verificações acumuladas de persistência, coexistência, backup, lockfile e assets Android. O CI foi reutilizado pela identidade da árvore. O aviso de descontinuação do Node.js 20 em duas ações foi não bloqueante. [Job e logs](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/49001172669/job/150718022219)
+
+| Cenário nativo | Resultado |
+| --- | --- |
+| `reportsReadBeforeChange` | Leitura e exportação iniciais aprovadas. |
+| `reportsChangeOtherTab` | Alteração de pendência em outra aba aprovada. |
+| `reportsRejectStaleExport` | CSV antigo rejeitado após mutação 1 → 2. Nova consulta exportada sem gravação. |
+| `reportsExportLongHistory` | 24.013 operações de origem, 1.220 linhas no recorte e efeito de −R$ 20.487,34 conciliado. |
+
+O [artefato 16628521580](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/49001172669/artifacts/16628521580) tem 42 arquivos, 1.987.155 bytes compactados e 4.534.752 descompactados. Sua cópia local teve ZIP e SHA-256 reconferidos. O digest é `254ca985df5ea8b3c5609fda2510d8b8e1ae8fbf7b41e6021d3ed4cab9e2d1aa`. A expiração registrada no GitHub é 15/12/2026 às 14h02min53s, horário de Brasília. A consolidação reutilizou o CI, com R$ 0,00 de custo adicional nesta rodada.
+
+Os 198 testes locais pertencem a um recorte mais amplo que o CI. No Chrome gerenciado, as três visões e a Inteligência do Momento foram verificadas em 320, 360 e 390 px com fontes permitidas e bloqueadas. Também foram verificados filtros, foco, sinais, barras proporcionais, valores extremos e CSV conciliado. O Chromium CLI local encerrou na inicialização. Os quatro cenários nativos foram depois aprovados no CI oficial. A medição de desempenho da renderização de histórico extenso permanece sem evidência.
+
+AC29-01–AC29-16 têm evidências no escopo executado. AC29-17 ficou fora da entrega autorizada. AC29-18 permanece parcial até a integração documental autorizada e a revisão independente final. [Critérios de saída](PLANO_MODERNIZACAO.md#029--relatórios-e-inteligência-determinística) · [Decisões](DECISOES.md#relatórios-e-inteligência-determinística-da-029)
+
+### Pendências destinadas à 02.10
+
+- Tutorial completo, manual ilustrado e boas-vindas. Ajuste de quebra de valores monetários do cartão Lazer em telas estreitas.
+- Investigar os timeouts do backup visual na primeira tentativa do CI documental da 02.8. A segunda tentativa passou sem correção da causa. Preservar também o histórico de intermitências anteriores do piloto, incluindo o PR #23, sem presumir causa comum.
+- Realizar validação final em Android físico com dados fictícios. O APK experimental R01 da 02.9 teve pacote, assinatura, isolamento e bytes do build conferidos. A instalação da 02.9 em aparelho físico e o download de CSV pelo WebView permanecem pendentes. Gerar APK quando a alteração justificar avaliação no dispositivo e preservar os pacotes existentes. [Plano da 02.10](PLANO_MODERNIZACAO.md#0210--validação-integrada-e-encerramento)
