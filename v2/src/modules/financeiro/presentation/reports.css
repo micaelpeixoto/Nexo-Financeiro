@@ -1,0 +1,988 @@
+.reports {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.reports button {
+  min-height: 44px;
+}
+
+.report-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.report-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.report-card-title h2,
+.report-card-title h3 {
+  min-width: 0;
+  margin: 0;
+  font-weight: 800;
+  color: var(--nexo-branco);
+}
+
+.report-head-icon {
+  display: grid;
+  place-items: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 0.75rem;
+  flex: none;
+  border: 1px solid var(--nexo-card-line);
+  background: var(--nexo-superficie);
+  color: var(--nexo-branco);
+}
+
+.report-head-icon-carmim {
+  background: rgb(41 5 15 / 80%);
+  border-color: rgb(220 20 60 / 35%);
+  color: #f44e6b;
+}
+
+.report-head-icon-positive {
+  background: rgb(6 78 59 / 65%);
+  border-color: rgb(16 185 129 / 40%);
+  color: #6ee7b7;
+}
+
+.report-head-icon-neutral {
+  background: var(--nexo-superficie);
+  border-color: var(--nexo-card-line);
+  color: var(--nexo-texto-secundario);
+}
+
+.wallet .report-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  flex: none;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+}
+
+/* Seletores de período */
+.report-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.report-fieldset legend {
+  display: block;
+  padding: 0;
+  margin-bottom: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.wallet .report-presets button {
+  background: var(--nexo-superficie);
+  border: 1px solid var(--nexo-card-line);
+  border-radius: 0.875rem;
+  color: var(--nexo-texto-secundario);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.wallet .report-presets button:enabled:hover {
+  color: var(--nexo-branco);
+  border-color: rgb(255 255 255 / 32%);
+}
+
+.wallet .report-presets button[aria-pressed="true"] {
+  background: var(--nexo-carmim);
+  border-color: var(--nexo-carmim);
+  color: var(--nexo-branco);
+  font-weight: 800;
+  box-shadow: 0 6px 16px rgb(220 20 60 / 26%);
+}
+
+.report-custom-form {
+  margin-top: 0.625rem;
+  padding: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid var(--nexo-card-line);
+  background: rgb(31 35 48 / 60%);
+}
+
+.report-custom-grid {
+  display: grid;
+  gap: 0.625rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 23rem) {
+  .report-custom-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.report-custom-form label {
+  font-size: 0.75rem;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-period-applied {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background: rgb(31 35 48 / 55%);
+  border: 1px solid rgb(255 255 255 / 8%);
+  color: var(--nexo-branco);
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-period-applied svg {
+  color: #f44e6b;
+  flex: none;
+}
+
+.report-coverage-note {
+  padding-inline: 0.25rem;
+  font-size: 0.75rem;
+}
+
+/* Seletor de visão: Demonstrativo Financeiro sempre completo sem quebra na palavra */
+.report-views-card {
+  padding: 0.75rem;
+}
+
+.report-views {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 1rem;
+  background: var(--nexo-superficie);
+  border: 1px solid var(--nexo-card-line);
+}
+
+.wallet .report-views button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.4rem 0.2rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--nexo-texto-secundario);
+  font-size: clamp(0.625rem, 3vw, 0.78rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-align: center;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+.report-views button span {
+  display: block;
+  white-space: nowrap;
+}
+
+.wallet .report-views button:enabled:hover {
+  color: var(--nexo-branco);
+  border-color: transparent;
+}
+
+.wallet .report-views button[aria-pressed="true"] {
+  background: var(--nexo-carmim);
+  border-color: rgb(255 255 255 / 14%);
+  color: var(--nexo-branco);
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgb(220 20 60 / 28%);
+}
+
+/* Resumo Financeiro */
+.report-summary-card {
+  border-top: 2px solid var(--nexo-carmim);
+}
+
+.report-numbers dd {
+  min-width: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-result-dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.report-result-hero {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  padding: 0.875rem;
+  border-radius: 1rem;
+  background: linear-gradient(135deg, rgb(31 35 48 / 95%), rgb(19 22 30 / 98%));
+  border: 1px solid var(--nexo-card-line);
+}
+
+.report-result-hero dt {
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-result-hero dd {
+  font-size: clamp(1.25rem, 5.5vw, 1.625rem);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+}
+
+.report-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.wallet .report-kpi-box {
+  display: grid;
+  align-content: space-between;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--nexo-superficie);
+  border: 1px solid rgb(255 255 255 / 8%);
+}
+
+.report-kpi-box dt {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-kpi-box dd {
+  text-align: left;
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+
+.report-meter {
+  height: 0.4375rem;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--nexo-superficie);
+  overflow: hidden;
+}
+
+.report-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--nexo-carmim);
+}
+
+.report-meter-positive {
+  background: var(--nexo-positivo);
+}
+
+.report-pillars-list {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.wallet .report-pillar-row {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.75rem;
+  border-radius: 0.875rem;
+  background: rgb(31 35 48 / 55%);
+  border: 1px solid rgb(255 255 255 / 8%);
+}
+
+.report-pillar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.report-pillar-top dt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--nexo-branco);
+}
+
+.report-pillar-top dd {
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.report-pillar-icon {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 0.625rem;
+  background: var(--nexo-superficie);
+  flex: none;
+}
+
+.pillar-expense .report-pillar-icon {
+  background: rgb(127 29 29 / 45%);
+  color: #f87171;
+}
+.pillar-expense .report-meter-fill {
+  background: #fb7185;
+}
+
+.pillar-leisure .report-pillar-icon {
+  background: rgb(76 29 149 / 45%);
+  color: #c084fc;
+}
+.pillar-leisure .report-meter-fill {
+  background: #a78bfa;
+}
+
+.pillar-reserve .report-pillar-icon {
+  background: rgb(6 78 59 / 50%);
+  color: #34d399;
+}
+.pillar-reserve .report-meter-fill {
+  background: #34d399;
+}
+
+/* Evolução Financeira */
+.report-subtitle,
+.report-footnote {
+  font-size: 0.75rem;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-legend {
+  display: flex;
+  gap: 0.875rem;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.report-legend i {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 999px;
+}
+
+.report-inflow {
+  background: #34d399;
+}
+
+.report-outflow {
+  background: #fb7185;
+}
+
+.report-chart-box {
+  padding: 0.75rem;
+  border-radius: 1rem;
+  background: rgb(5 6 9 / 55%);
+  border: 1px solid var(--nexo-card-line);
+  display: grid;
+  gap: 0.5rem;
+}
+
+.report-chart-axis {
+  display: grid;
+  grid-template-columns: 3.85rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--nexo-texto-secundario);
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
+}
+
+.report-axis-marks {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.report-chart {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.report-chart-month {
+  display: grid;
+  grid-template-columns: 3.85rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.report-month-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-chart-tracks {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  padding-block: 0.2rem;
+  background: linear-gradient(
+    to right,
+    transparent calc(50% - 0.5px),
+    rgb(255 255 255 / 28%) calc(50% - 0.5px),
+    rgb(255 255 255 / 28%) calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+}
+
+.report-track {
+  position: relative;
+  height: 0.5625rem;
+  border-radius: 999px;
+  background: rgb(31 35 48 / 50%);
+}
+
+.report-track span {
+  position: absolute;
+  height: 100%;
+  border-radius: 0.25rem;
+}
+
+.report-track span.report-bar-right {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.report-track span.report-bar-left {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.report-track-empty {
+  font-size: 0.6875rem;
+  color: var(--nexo-texto-secundario);
+  text-align: center;
+  padding-block: 0.25rem;
+  border-radius: 0.5rem;
+  background: rgb(31 35 48 / 35%);
+}
+
+.report-table-wrap {
+  min-width: 0;
+  margin: 0.25rem 0;
+}
+
+.report-evolution-table-wrap {
+  border-radius: 1rem;
+  border: 1px solid var(--nexo-card-line);
+  background: rgb(31 35 48 / 45%);
+  overflow: hidden;
+}
+
+.report-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+}
+
+.report-evolution-table caption {
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--nexo-texto-secundario);
+  padding: 0.75rem 0.75rem 0.5rem;
+}
+
+.report-evolution-table thead th {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--nexo-texto-secundario);
+  background: rgb(19 22 30 / 70%);
+  padding: 0.45rem 0.625rem;
+  border-top: 1px solid rgb(255 255 255 / 8%);
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
+}
+
+.report-evolution-table tbody th,
+.report-evolution-table tbody td {
+  padding: 0.55rem 0.625rem;
+  border-bottom: 1px solid rgb(255 255 255 / 7%);
+  text-align: right;
+  vertical-align: middle;
+}
+
+.report-evolution-table tbody tr:last-child th,
+.report-evolution-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.report-evolution-table th:first-child {
+  text-align: left;
+  width: 28%;
+}
+
+.report-evolution-table tbody th {
+  font-weight: 700;
+  color: var(--nexo-branco);
+}
+
+.report-evolution-table tbody td {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.report-row-unavailable {
+  opacity: 0.65;
+}
+
+/* Demonstrativo Financeiro (Blocos limpos sem grade pesada) */
+.report-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+@media (max-width: 21rem) {
+  .report-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.report-controls label {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-controls select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--nexo-card-line);
+  background: var(--nexo-fundo);
+  color: var(--nexo-branco);
+  font-size: 0.875rem;
+}
+
+.wallet .report-export-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+  padding-inline: 0.875rem;
+}
+
+.report-empty-state {
+  padding: 1rem;
+  border-radius: 1rem;
+  background: rgb(31 35 48 / 45%);
+  border: 1px solid var(--nexo-card-line);
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-effect-banner {
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.875rem;
+  background: rgb(31 35 48 / 55%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  font-size: 0.75rem;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-effect-banner strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.report-statement-wrap {
+  margin-top: 0.35rem;
+}
+
+.report-statement,
+.report-statement caption,
+.report-statement tbody {
+  display: block;
+  width: 100%;
+}
+
+.report-statement caption {
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--nexo-texto-secundario);
+  padding: 0.5rem 0.15rem 0.45rem;
+}
+
+.report-statement thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.report-statement tbody {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.report-statement tbody tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.45rem 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 1rem;
+  background: rgb(31 35 48 / 55%);
+  border: 1px solid var(--nexo-card-line);
+}
+
+.report-statement tbody th,
+.report-statement tbody td {
+  display: block;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.report-statement tbody th {
+  text-align: left;
+  font-weight: normal;
+}
+
+.report-statement tbody th > strong {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 750;
+  color: var(--nexo-branco);
+  line-height: 1.3;
+}
+
+.report-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  margin-top: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-status-badge {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 0.625rem;
+  font-weight: 750;
+  line-height: 1.2;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.45rem;
+  border: 1px solid transparent;
+}
+
+.report-status-ok {
+  background: rgb(6 78 59 / 65%);
+  color: #6ee7b7;
+  border-color: rgb(16 185 129 / 40%);
+}
+
+.report-status-pending {
+  background: rgb(120 53 15 / 55%);
+  color: #fcd34d;
+  border-color: rgb(245 158 11 / 40%);
+}
+
+.report-status-overdue {
+  background: rgb(127 29 29 / 65%);
+  color: #fda4af;
+  border-color: rgb(220 20 60 / 55%);
+}
+
+.report-status-transfer {
+  background: var(--nexo-superficie);
+  color: var(--nexo-texto-secundario);
+  border-color: var(--nexo-card-line);
+}
+
+.report-row-date {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  color: var(--nexo-texto-secundario);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-row-identifiers {
+  margin-top: 0.35rem;
+  font-size: 0.7rem;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-row-identifiers summary {
+  cursor: pointer;
+  min-height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  font-weight: 650;
+  color: var(--nexo-texto-secundario);
+}
+
+.report-row-identifiers span {
+  display: block;
+  margin-top: 0.25rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 0.5rem;
+  background: rgb(9 10 15 / 70%);
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.report-statement tbody td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  max-width: 9.5rem;
+  overflow-wrap: anywhere;
+}
+
+.report-statement tbody td strong {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.report-amount-neutral {
+  color: var(--nexo-branco);
+}
+
+.report-statement tbody td small {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.6875rem;
+}
+
+.report-statement tbody td small:not(.money-positive, .money-negative) {
+  color: var(--nexo-texto-secundario);
+}
+
+.wallet .report-load-more {
+  width: 100%;
+  background: var(--nexo-superficie);
+  border-color: var(--nexo-card-line);
+  font-weight: 750;
+}
+
+/* Inteligência do Momento */
+.moment-panel {
+  gap: 0.75rem;
+}
+
+.moment-subtitle {
+  font-size: 0.75rem;
+  margin-top: 0.1rem;
+}
+
+.moment-budget-warning {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background: rgb(120 53 15 / 35%);
+  border: 1px solid rgb(245 158 11 / 35%);
+  color: var(--nexo-alerta);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.moment-list {
+  display: grid;
+  gap: 0.625rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.moment-card {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.875rem;
+  border-radius: 1rem;
+  background: var(--nexo-superficie);
+  border: 1px solid var(--nexo-card-line);
+}
+
+.moment-card-overdue,
+.moment-card-forecast {
+  border-color: rgb(220 20 60 / 45%);
+  background: linear-gradient(180deg, rgb(41 5 15 / 45%), var(--nexo-superficie));
+}
+
+.moment-card-budget,
+.moment-card-soon {
+  border-color: rgb(245 158 11 / 35%);
+}
+
+.moment-card-goal {
+  border-color: rgb(16 185 129 / 40%);
+  background: linear-gradient(180deg, rgb(6 78 59 / 32%), var(--nexo-superficie));
+}
+
+.moment-card-header {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.moment-card-header h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--nexo-branco);
+}
+
+.moment-card-icon {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 0.625rem;
+  flex: none;
+  border: 1px solid transparent;
+}
+
+.moment-card-overdue .moment-card-icon,
+.moment-card-forecast .moment-card-icon {
+  background: rgb(127 29 29 / 60%);
+  border-color: rgb(220 20 60 / 45%);
+  color: #fda4af;
+}
+
+.moment-card-budget .moment-card-icon,
+.moment-card-soon .moment-card-icon {
+  background: rgb(120 53 15 / 55%);
+  border-color: rgb(245 158 11 / 40%);
+  color: #fcd34d;
+}
+
+.moment-card-goal .moment-card-icon {
+  background: rgb(6 78 59 / 65%);
+  border-color: rgb(16 185 129 / 45%);
+  color: #6ee7b7;
+}
+
+.moment-card-desc {
+  font-size: 0.8125rem;
+  color: var(--nexo-branco);
+  font-variant-numeric: tabular-nums;
+}
+
+.moment-forecast-note {
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.75rem;
+  background: rgb(9 10 15 / 60%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  font-size: 0.75rem;
+  color: var(--nexo-branco);
+  font-variant-numeric: tabular-nums;
+}
+
+.moment-forecast-hint {
+  font-size: 0.72rem;
+  color: var(--nexo-texto-secundario);
+}
+
+.wallet .moment-card button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  margin-top: 0.15rem;
+  font-size: 0.8125rem;
+  font-weight: 750;
+}
+
+.wallet .moment-cta-warning {
+  background: var(--nexo-obsidiana);
+  border-color: rgb(245 158 11 / 40%);
+  color: #fde68a;
+}
+
+.wallet .moment-cta-warning:enabled:hover {
+  border-color: #fbbf24;
+  color: var(--nexo-branco);
+}
+
+.wallet .moment-cta-positive {
+  background: rgb(6 78 59 / 65%);
+  border-color: rgb(16 185 129 / 45%);
+  color: #6ee7b7;
+}
+
+.wallet .moment-cta-positive:enabled:hover {
+  background: rgb(6 95 70 / 80%);
+  color: var(--nexo-branco);
+}

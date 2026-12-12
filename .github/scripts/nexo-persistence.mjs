@@ -47,6 +47,9 @@ const backupPresent = await access(backupSources[1]).then(() => true, () => fals
 const v6Revision = '53d36d0175e4b534ddc6c8c8539899523e311475';
 const historicSources = sources.filter(path => path.endsWith('.ts'));
 if (backupPresent) sources.push(...backupSources);
+const reportsSource = `${finance}/application/reports.ts`;
+const reportsPresent = await access(reportsSource).then(() => true, () => false);
+if (reportsPresent) sources.push(reportsSource, `${finance}/infrastructure/indexeddb-reports.ts`, '.github/scripts/nexo-reports-fixture.mjs');
 const shutdown = new AbortController();
 const onInt = () => shutdown.abort(new Error('Interrompido por SIGINT'));
 const onTerm = () => shutdown.abort(new Error('Interrompido por SIGTERM'));
@@ -224,6 +227,12 @@ await withReport(report, join(evidence, 'persistencia.json'), () => stage, async
       ['backupRejectStaleReview', a], ['backupAtomicRestore', b], ['backupRejectOldGeneration', a],
       ['backupLargeHistory', b], ['backupInvalidPreventive', b],
     ]) await verify(name, tab);
+  }
+  if (reportsPresent) {
+    await verify('reportsReadBeforeChange', a);
+    await verify('reportsChangeOtherTab', b);
+    await verify('reportsRejectStaleExport', a);
+    await verify('reportsExportLongHistory', b);
   }
   await verify('prepareWalletRecovery', a);
   await verify('fechamento carteira A', a, 'closeWallet');

@@ -1,5 +1,6 @@
 import {HomePlanning, MonthBalance} from './HomePlanning';
-import type {BudgetStore} from '../application/budget-store.ts';
+import {MomentPanel, useReportData} from './ReportsPanel';
+import {projectBudget, resolveBudget} from '../domain/budget';
 import {CategoryIcon} from '../../../../../src/components/CategoryIcon';
 import {OriginalCloseButton, OriginalDetailDialog, RecordIdentifiers} from '../../../app/LegacyPresentation';
 import {CalendarDays, CheckCircle2, Clock, Filter, Plus, RefreshCw, Search} from 'lucide-react';
@@ -246,9 +247,10 @@ function EntryDetails({entry, history, today, locked, submit, onMetas, onClose, 
     : <section className="wallet-card" aria-label="Detalhes do lançamento">{content}</section>;
 }
 
-export function WalletPanel({screen, openStore, openBudget, onNavigate, context, onMetas, month, onMonthChange, active: screenActive}: {
+export function WalletPanel({screen, openStore, onNavigate, context, onMetas, onMoment, month, onMonthChange, active: screenActive}: {
   context: import('../application/read-sample.ts').UserContext;
-  openBudget: () => Promise<BudgetStore>; month: string; onMonthChange: (month: string) => void;
+  onMoment: import("react").ComponentProps<typeof MomentPanel>['onNavigate'];
+  month: string; onMonthChange: (month: string) => void;
   active: boolean; onMetas: (entryId?: string) => void; screen: WalletScreen; openStore: () => Promise<WalletStore>; onNavigate: (screen: WalletScreen) => void;
 }) {
   const [record, setRecord] = useState<WalletRecord>();
@@ -486,9 +488,18 @@ export function WalletPanel({screen, openStore, openBudget, onNavigate, context,
   const reserveRows = screen === 'extrato' ? reserveLedger(projected, monthlyFilters) : [];
   const goalNames = new Map(projected.goals.map(goal => [goal.id, goal.name]));
   const transfersOnly = filters.status === 'transferencias';
-  const currentMonth = month === today.slice(0, 7);
-  const upcoming = screen === 'inicio' && loaded && currentMonth
-    ? projected.commitments(today, monthlyDueDate(today, 1), {limit: 3}) : [];
+  const home = useReportData(context, screen === 'inicio' && screenActive && loaded);
+  const homeHistory = home.snapshot?.wallet?.operations;
+  const homeWallet = home.snapshot ? projectWallet(homeHistory ?? []) : undefined;
+  let homeBudget: ReturnType<typeof projectBudget> | undefined;
+  let budgetError = Boolean(home.error || home.snapshot?.budgetInvalid);
+  try {
+    const plan = resolveBudget(home.snapshot?.budget?.changes ?? [], month)?.plan;
+    if (homeWallet && plan) homeBudget = projectBudget(homeHistory ?? [], month, home.today, plan);
+  } catch { budgetError = true; }
+  const currentMonth = month === home.today.slice(0, 7);
+  const upcoming = homeWallet && currentMonth
+    ? homeWallet.commitments(home.today, monthlyDueDate(home.today, 1), {limit: 3}) : [];
   const recovery = loaded && attempt ? walletAttemptStatus(record, attempt) : undefined;
   let recoveryDateError: string | undefined;
   if (recovery === 'pending' && details?.series && 'reviewedOn' in details.series.operation) {
@@ -546,7 +557,7 @@ export function WalletPanel({screen, openStore, openBudget, onNavigate, context,
       {feedback?.error && <button onClick={reconnect}>Reconectar armazenamento</button>}
     </>}
     {screen === 'inicio' && <>
-      <MonthBalance wallet={loaded && screenActive ? projected : undefined} month={month} today={today} />
+      <MonthBalance wallet={homeWallet} month={month} today={home.today} />
 
       {/* Ações principais com uso equilibrado do Carmim */}
       <div className="wallet-actions home-actions">
@@ -557,10 +568,12 @@ export function WalletPanel({screen, openStore, openBudget, onNavigate, context,
         </button>
       </div>
 
-      <HomePlanning month={month} today={today} context={context} openBudget={openBudget}
-        ready={loaded && screenActive} history={record?.operations} />
+      <HomePlanning ready={Boolean(homeWallet)} metrics={homeBudget} error={budgetError} />
 
-      {loaded && currentMonth && <section className="wallet-card" aria-labelledby="upcoming-title">
+      {homeWallet && currentMonth && <MomentPanel wallet={homeWallet} today={home.today} budget={homeBudget}
+        budgetUnavailable={budgetError} onNavigate={onMoment} />}
+
+      {homeWallet && currentMonth && <section className="wallet-card" aria-labelledby="upcoming-title">
         <div className="flex items-center justify-between gap-2">
           <h2 id="upcoming-title" className="flex items-center gap-2">
             <CalendarDays size={18} className="text-brand-400" aria-hidden="true" />
@@ -572,7 +585,7 @@ export function WalletPanel({screen, openStore, openBudget, onNavigate, context,
             </span>
           )}
         </div>
-        <p className="wallet-feedback text-xs">Despesas pendentes até {brDate(monthlyDueDate(today, 1))}.</p>
+        <p className="wallet-feedback text-xs">Despesas pendentes até {brDate(monthlyDueDate(home.today, 1))}.</p>
         {upcoming.length ? <ul className="wallet-list upcoming-list">{upcoming.map(({operation}) =>
           <li key={operation.id}>
             <button type="button" className="ledger-row" onClick={() => { onMonthChange(operation.dueDate.slice(0, 7)); select(operation.id); showSeries(undefined); onNavigate('extrato'); }}>
