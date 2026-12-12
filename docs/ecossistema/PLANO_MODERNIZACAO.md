@@ -2,7 +2,7 @@
 
 ## Estado e dependências
 
-As fases 00 e 01 estão encerradas. A fase 02 está em andamento em `modernizacao/nexo-v2`. A 02.1 está concluída com T01–T10 aceitos. A 02.2 está encerrada com C01–C10 aprovados. A 02.7-A está encerrada, com P01–P13 aprovados após a integração documental pelo PR #15 e a revisão final. A 02.3 está encerrada, com L01–L15 aprovados após integração documental pelo PR #17 e revisão final. A 02.4 está encerrada, com O01–O15 aprovados após o PR documental #19 e a revisão final. A 02.5 está encerrada, com R01–R15 aprovados após o PR documental #21 e a revisão independente final. A 02.6 está encerrada, com A26-01–A26-20 aprovados após a integração documental pelo PR #23 e a revisão independente final do Nikola. A 02.7-B está encerrada, com B01–B24 aprovados após o PR documental #25 e a revisão final. A 02.8 está integrada funcionalmente pelo PR #26 e em consolidação documental local. A 02.9 permanece sem início. Firebase, migração de dados reais e publicação de produção continuam sujeitos a autorização própria.
+As fases 00 e 01 estão encerradas. A fase 02 está em andamento em `modernizacao/nexo-v2`. A 02.1 está concluída com T01–T10 aceitos. A 02.2 está encerrada com C01–C10 aprovados. A 02.7-A está encerrada, com P01–P13 aprovados após a integração documental pelo PR #15 e a revisão final. A 02.3 está encerrada, com L01–L15 aprovados após integração documental pelo PR #17 e revisão final. A 02.4 está encerrada, com O01–O15 aprovados após o PR documental #19 e a revisão final. A 02.5 está encerrada, com R01–R15 aprovados após o PR documental #21 e a revisão independente final. A 02.6 está encerrada, com A26-01–A26-20 aprovados após a integração documental pelo PR #23 e a revisão independente final do Nikola. A 02.7-B está encerrada, com B01–B24 aprovados após o PR documental #25 e a revisão final. A 02.8 teve integração funcional pelo PR #26 e documental pelo PR #27. A 02.9 foi integrada funcionalmente pelo PR #28 e está em consolidação documental local. A 02.10 permanece sem início. Firebase, migração de dados reais e publicação de produção continuam sujeitos a autorização própria.
 
 **Organização aprovada:** manter a numeração e antecipar apenas a fundação da 02.7. A 02.1 estabelece a fundação paralela e usa contratos experimentais de leitura, testes e amostras fictícias. A 02.2 usa um adaptador em memória para provar regras. Antes de expor gravações nas subetapas 02.3 a 02.6, uma entrega 02.7-A valida persistência local, versionamento e recuperação mínima. A 02.7-B completa exportação e restauração após estabilizar o esquema usado nessas operações. Interface, usabilidade, acessibilidade e testes são validados progressivamente em cada entrega. A 02.8 e a 02.10 integram a experiência.
 
@@ -74,21 +74,20 @@ Reaproveitar React, Vite, formatação e elementos visuais conforme a [matriz](A
 
 - **Entrega funcional.** Navegação por ícones, identidade visual original, consulta mensal, ajuda contextual e fluxos de carteira, metas e backup integrados pelo PR #26. A V2 permanece sem PIN. O APK experimental serviu à avaliação visual em Android físico com armazenamento isolado.
 - **Aceite.** Aprovação visual pelo proprietário, revisão independente, 175/175 testes, 45/45 etapas, 78/78 estágios nativos e seis combinações visuais em 320, 360 e 390 px, com fontes permitidas e bloqueadas. O CI concluiu parcelamentos, recorrências e restauração com conferência do saldo. [Arquitetura](ARQUITETURA.md#modernização-da-interface-da-028) · [Registro técnico](REGISTRO_TECNICO.md#modernização-da-interface-da-028)
-- **Saída.** A consolidação documental está em revisão local. Publicação e integração documental dependem de autorização específica.
+- **Saída.** A consolidação documental entrou pelo [PR #27](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/27), na base usada para iniciar a 02.9 por autorização específica.
 
 ## 02.9 — Relatórios e inteligência determinística
 
-**Estado:** sem início.
+**Estado.** Funcionalmente integrada pelo PR #28. Consolidação documental local em revisão. A integração documental exige autorização específica.
 
-- **Objetivo e escopo.** Resumo Financeiro, Evolução Financeira e Demonstrativo Financeiro; mês atual, mês passado, ano e personalizado; CSV e sugestões por regras.
-- **Dependência e início.** Carteira, orçamento e reserva conciliados; rótulos e critérios de tela revisados. Manter IA generativa fora desta etapa.
-- **Reaproveitar ou modificar.** Reaproveitar agrupamentos, gráficos simples e CSV. Refatorar faixa de datas e exportação. Retirar retrospectiva, imagem e relatórios específicos de contas e cartões da interface nova.
-- **Risco e dados.** Totais duplicados, mês parcial calculado inteiro ou CSV divergente do filtro. Usar a mesma fixture em todas as visões e preservar as exportações históricas.
-- **Aceite, testes e saída.** Painel, extrato, tabela e CSV reconciliam para o mesmo filtro. Mostrar percentual efetivamente guardado e tratar ausência de recebimentos. Testar meses sem movimento, faixas parciais e alertas determinísticos.
+- **Entrega funcional.** Três relatórios conciliados com a carteira, o orçamento e a reserva, quatro períodos, CSV protegido contra consulta obsoleta e Inteligência do Momento com até três cartões por prioridade contextual. A apresentação segue a identidade da 02.8, com refinamento visual do Gemini integrado e validado pelo Codex. REL11 e REL12 seguem fora da entrega. [Arquitetura](ARQUITETURA.md#relatórios-e-inteligência-determinística-da-029)
+- **Validação.** O CI do PR #28 aprovou 48/48 etapas, 183/183 testes, 42 caminhos TypeScript, dois builds, seis combinações visuais acumuladas e os quatro cenários nativos de relatórios. As verificações locais também cobriram as três visões, a Inteligência do Momento, acessibilidade e conciliação do CSV. [Evidências e critérios AC29](REGISTRO_TECNICO.md#relatórios-e-inteligência-determinística-da-029)
+- **Saída.** AC29-01–AC29-16 têm evidências no escopo executado, com as limitações registradas. AC29-17 é recomendado e ficou fora do escopo. AC29-18 permanece parcial até integração documental autorizada e revisão independente final. [Decisões da 02.9](DECISOES.md#relatórios-e-inteligência-determinística-da-029)
 
 ## 02.10 — Validação integrada e encerramento
 
-- **Pendências da 02.8.** Tutorial completo, manual ilustrado, boas-vindas e ajuste da quebra de valores monetários no cartão Lazer em telas estreitas.
+- **Estado.** Sem início. A fase de validação integrada exige autorização própria.
+- **Pendências recebidas.** Tutorial completo, manual ilustrado, boas-vindas, quebra de valores monetários do cartão Lazer em telas estreitas, investigação das intermitências do piloto visual e validação final em Android físico, incluindo exportação CSV pelo WebView. A geração de APK experimental depende da relevância da alteração para a avaliação em dispositivo.
 
 - **Objetivo e escopo.** Conciliar o conjunto web e revisar riscos, limitações e resultados reproduzíveis. Registrar o que fica para a fase 03.
 - **Dependência e início.** Subetapas anteriores revisadas e testes novos incluídos no fluxo de CI, mediante autorização. Definir ambiente de renderização isolado.
