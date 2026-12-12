@@ -942,7 +942,8 @@ const cases = {
 
 globalThis.nexoPersistenceTest = async (name, arg) => {
   try {
-    const run = cases[name] ?? (backupAvailable ? (await import('/.github/scripts/nexo-backup-fixture.mjs')).backupCases[name] : undefined);
+    const reportCase = name.startsWith('reports') ? (await import('/.github/scripts/nexo-reports-fixture.mjs')).reportCases[name] : undefined;
+    const run = reportCase ?? cases[name] ?? (backupAvailable ? (await import('/.github/scripts/nexo-backup-fixture.mjs')).backupCases[name] : undefined);
     return {status: 'aprovado', details: await run(arg)};
   }
   catch (error) { return {status: 'reprovado', error: error.stack, cause: error.cause?.message}; }

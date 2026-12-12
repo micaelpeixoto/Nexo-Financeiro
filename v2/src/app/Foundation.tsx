@@ -8,6 +8,7 @@ import {WalletPanel, type WalletScreen} from '../modules/financeiro/presentation
 import {openIndexedDbBudgets} from '../modules/financeiro/infrastructure/indexeddb-budgets';
 import {BudgetPanel, todayLocal} from '../modules/financeiro/presentation/BudgetPanel';
 
+import {ReportsPanel} from '../modules/financeiro/presentation/ReportsPanel';
 import {ReservePanel} from '../modules/financeiro/presentation/ReservePanel';
 
 import {BackupPanel, backupChannel} from '../modules/financeiro/presentation/BackupPanel';
@@ -19,6 +20,7 @@ type Screen = WalletScreen | 'orcamento' | 'metas' | 'mais' | MoreScreen;
 const titles: Record<Screen, string> = {
   inicio: 'Carteira pessoal', extrato: 'Extrato', novo: 'Novo lançamento', orcamento: 'Orçamento',
   metas: 'Reserva e Metas', mais: 'Mais', backup: moreTitle('backup'), calendario: moreTitle('calendario'),
+  relatorios: moreTitle('relatorios'),
   'saldo-inicial': moreTitle('saldo-inicial'), ajuda: moreTitle('ajuda'), demonstracao: moreTitle('demonstracao'),
 };
 const owner = {userId: 'carteira-ficticia-v2'};
@@ -31,8 +33,8 @@ export function Foundation() {
   const [screen, setScreen] = useState<Screen>('inicio');
   const [reserveEntry, setReserveEntry] = useState<string>();
   const walletScreen = screen === 'inicio' || screen === 'extrato' || screen === 'novo' || screen === 'saldo-inicial';
-  const requiresStorage = walletScreen || screen === 'orcamento' || screen === 'metas' || screen === 'calendario';
-  const moreSubscreen = screen === 'backup' || screen === 'saldo-inicial' || screen === 'calendario' || screen === 'ajuda' || screen === 'demonstracao';
+  const requiresStorage = walletScreen || screen === 'orcamento' || screen === 'metas' || screen === 'calendario' || screen === 'relatorios';
+  const moreSubscreen = screen === 'backup' || screen === 'saldo-inicial' || screen === 'calendario' || screen === 'ajuda' || screen === 'demonstracao' || screen === 'relatorios';
   const moreArea = screen === 'mais' || moreSubscreen;
   const [generation, setGeneration] = useState<number>();
   const channel = useRef<BroadcastChannel | undefined>(undefined);
@@ -122,8 +124,13 @@ export function Foundation() {
         <p className="wallet-card wallet-feedback" role="status">Aguardando uma leitura válida da base local. Consulte Mais para opções de backup.</p>}
       {generation !== undefined && <Fragment key={generation}>
         <div className="wallet-screens" hidden={!walletScreen} data-current-screen={walletScreen ? '' : undefined}>
-          <WalletPanel screen={walletScreen ? screen : 'inicio'} active={walletScreen} month={month} onMonthChange={setMonth} context={context} openStore={openIndexedDbWallets} openBudget={openIndexedDbBudgets} onNavigate={navigate}
-            onMetas={entryId => { setReserveEntry(entryId); navigate('metas'); }} />
+          <WalletPanel screen={walletScreen ? screen : 'inicio'} active={walletScreen} month={month} onMonthChange={setMonth} context={context} openStore={openIndexedDbWallets} onNavigate={navigate}
+            onMetas={entryId => { setReserveEntry(entryId); navigate('metas'); }}
+            onMoment={(destination, date) => {
+              if (date) setMonth(date.slice(0, 7));
+              if (destination === 'metas') setReserveEntry(undefined);
+              navigate(destination);
+            }} />
         </div>
         {screen === 'metas' && <div data-current-screen>
           <ReservePanel key={reserveEntry ?? 'metas'} context={context} entryId={reserveEntry} onWallet={() => navigate('extrato')}
@@ -137,6 +144,9 @@ export function Foundation() {
       {screen === 'ajuda' && <div data-current-screen><HelpPanel /></div>}
       {screen === 'demonstracao' && <div data-current-screen><DemoPanel /></div>}
       {screen === 'calendario' && generation !== undefined && <div data-current-screen key={generation}><CalendarPanel month={month} onMonthChange={setMonth} context={context} /></div>}
+      {screen === 'relatorios' && generation !== undefined && <div data-current-screen key={generation}>
+        <ReportsPanel context={context} />
+      </div>}
       {screen === 'backup' && <div data-current-screen><BackupPanel context={owner} generation={generation} onRestored={restored} /></div>}
     </main>
 

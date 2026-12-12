@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useState} from 'react';
-import {CalendarDays, ChevronRight, CircleDollarSign, CircleHelp, DatabaseBackup, FlaskConical, RefreshCw, ShieldCheck} from 'lucide-react';
+import {BarChart3, CalendarDays, ChevronRight, CircleDollarSign, CircleHelp, DatabaseBackup, FlaskConical, RefreshCw, ShieldCheck} from 'lucide-react';
 import {calendarMonth} from '../modules/financeiro/presentation/wallet-views';
 import {daysInMonth} from '../shared/dates/civil-date';
 import {todayLocal} from '../modules/financeiro/presentation/BudgetPanel';
@@ -14,6 +14,7 @@ const shortcuts = [
   {page: 'backup', icon: DatabaseBackup, label: 'Backup e restauração', detail: 'Exportar ou recuperar uma cópia'},
   {page: 'calendario', icon: CalendarDays, label: 'Calendário', detail: 'Consultar vencimentos e movimentações'},
   {page: 'saldo-inicial', icon: CircleDollarSign, label: 'Saldo inicial', detail: 'Definir ou corrigir o ponto de partida da carteira'},
+  {page: 'relatorios', icon: BarChart3, label: 'Relatórios', detail: 'Consultar resultados, evolução e demonstrativo'},
   {page: 'ajuda', icon: CircleHelp, label: 'Ajuda', detail: 'Entender saldos, pagamentos e armazenamento'},
   {page: 'demonstracao', icon: FlaskConical, label: 'Demonstração', detail: 'Explorar um exemplo com dados fictícios'},
 ] as const;
@@ -23,7 +24,7 @@ export const moreTitle = (page: MoreScreen) => shortcuts.find(item => item.page 
 export function MoreMenu({navigate}: {navigate: (screen: MoreScreen) => void}) {
   return <section className="more-screen" aria-labelledby="more-title">
     <h2 id="more-title" className="screen-title" tabIndex={-1}>Ferramentas e suporte</h2>
-    {([{title: 'Ferramentas', items: shortcuts.slice(0, 3)}, {title: 'Suporte', items: shortcuts.slice(3)}]).map(group =>
+    {([{title: 'Ferramentas', items: shortcuts.slice(0, 4)}, {title: 'Suporte', items: shortcuts.slice(4)}]).map(group =>
       <div key={group.title} className="more-group">
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1 px-1">{group.title}</h3>
         <ul className="more-list">{group.items.map(({page, icon: Icon, label, detail}) =>

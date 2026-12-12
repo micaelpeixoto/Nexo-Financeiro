@@ -377,6 +377,41 @@ jobs:
           echo 'present=true' >> "$GITHUB_OUTPUT"
           echo "paths=${ts_paths[*]}" >> "$GITHUB_OUTPUT"
 
+      - name: Identificar relatórios da 02.9
+        id: reports
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BACKUP_PRESENT: ${{ steps.backup.outputs.present }}
+        run: |
+          set -euo pipefail
+          finance=v2/src/modules/financeiro
+          ts_paths=("$finance/application/reports.ts" "$finance/application/reports.test.ts"
+                    "$finance/application/moment-insights.ts" "$finance/infrastructure/indexeddb-reports.ts"
+                    "$finance/presentation/ReportsPanel.tsx")
+          paths=("${ts_paths[@]}" "$finance/presentation/reports.css" .github/scripts/nexo-reports-fixture.mjs)
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "${BASE_SHA}^{commit}"
+          base_entries="$(git ls-tree "$BASE_SHA" -- "${paths[@]}")"
+          head_entries="$(git ls-tree HEAD -- "${paths[@]}")"
+          if [[ -z "$base_entries" && -z "$head_entries" ]]; then
+            for path in "${paths[@]}"; do
+              [[ ! -e "$path" && ! -L "$path" ]] || { echo "Arquivo de relatórios fora do HEAD: $path" >&2; exit 1; }
+            done
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$BACKUP_PRESENT" == true ]]
+          for path in "${paths[@]}"; do
+            if [[ -n "$base_entries" ]]; then
+              input="$(git ls-tree "$BASE_SHA" -- "$path")"
+              [[ "$input" =~ ^100(644|755)\ blob\  ]] || { echo "Relatórios incompletos na base: $path" >&2; exit 1; }
+            fi
+            input="$(git ls-tree HEAD -- "$path")"
+            [[ "$input" =~ ^100(644|755)\ blob\  && -f "$path" && ! -L "$path" ]] || { echo "Relatórios incompletos: $path" >&2; exit 1; }
+          done
+          echo 'present=true' >> "$GITHUB_OUTPUT"
+          echo "paths=${ts_paths[*]}" >> "$GITHUB_OUTPUT"
+
       - name: Configurar Node.js
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
         with:
@@ -441,6 +476,10 @@ jobs:
         if: ${{ !cancelled() && steps.backup.outputs.present == 'true' && steps.install.outcome == 'success' }}
         run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/backup.test.ts
 
+      - name: Executar testes de relatórios e inteligência da 02.9
+        if: ${{ !cancelled() && steps.reports.outputs.present == 'true' && steps.install.outcome == 'success' }}
+        run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/reports.test.ts
+
       - name: Conferir arquivos obrigatórios no escopo do TypeScript
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outcome == 'success' && steps.contracts.outcome == 'success' && steps.finance-core.outcome == 'success' && steps.persistence.outcome == 'success' }}
         env:
@@ -450,6 +489,7 @@ jobs:
           WALLET_TS_PATHS: ${{ steps.wallet.outputs.paths }}
           RESERVE_TS_PATHS: ${{ steps.reserve.outputs.paths }}
           SERIES_TS_PATHS: ${{ steps.series.outputs.paths }}
+          REPORTS_TS_PATHS: ${{ steps.reports.outputs.paths }}
           BACKUP_TS_PATHS: ${{ steps.backup.outputs.paths }}
           BUDGET_TS_PATHS: ${{ steps.budget.outputs.paths }}
           PERSISTENCE_TS_PATHS: ${{ steps.persistence.outputs.paths }}
@@ -479,6 +519,7 @@ jobs:
           required += os.environ['RESERVE_TS_PATHS'].split()
           required += os.environ['SERIES_TS_PATHS'].split()
           required += os.environ['BACKUP_TS_PATHS'].split()
+          required += os.environ['REPORTS_TS_PATHS'].split()
           listed = {os.path.abspath(line) for line in Path(sys.argv[1]).read_text().splitlines() if line}
           missing = [path for path in required if os.path.abspath(path) not in listed]
           if missing:
@@ -732,6 +773,22 @@ jobs:
                       events[1].get('charCode') != 13 or events[2].get('detail') != 0 or
                       not all(event.get('trusted') is True and event.get('defaultPrevented') is False for event in events)):
                       raise SystemExit(f'Ativação nativa inválida em {case["width"]}: {key["label"]}.')
+          PYTHON
+
+      - name: Conferir cenários nativos da 02.9
+        if: ${{ success() && steps.reports.outputs.present == 'true' }}
+        env:
+          NEXO_EVIDENCE: ${{ steps.evidence.outputs.root }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads((Path(os.environ['NEXO_EVIDENCE']) / 'persistencia/persistencia.json').read_text())
+          for name in ('reportsReadBeforeChange', 'reportsChangeOtherTab', 'reportsRejectStaleExport', 'reportsExportLongHistory'):
+              if report['stages'].get(name, {}).get('status') != 'aprovado':
+                  raise SystemExit(f'Cenário nativo de relatórios ausente ou reprovado: {name}')
           PYTHON
 
       - name: Conferir tamanho conjunto das evidências

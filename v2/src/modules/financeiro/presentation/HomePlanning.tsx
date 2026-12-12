@@ -1,54 +1,16 @@
-import {useEffect, useState} from 'react';
 import {FinancialHelp} from '../../../app/LegacyPresentation';
 import {formatBRL} from '../../../shared/money/money.ts';
-import {readBudgetRecord, type BudgetRecord, type BudgetStore} from '../application/budget-store.ts';
-import type {UserContext} from '../application/read-sample.ts';
-import {projectBudget, resolveBudget} from '../domain/budget.ts';
+import type {projectBudget} from '../domain/budget';
 import {Wallet} from 'lucide-react';
 import {monthlyWallet} from './monthly-wallet.ts';
 import {formatAggregateBRL} from './wallet-views.ts';
-import type {projectWallet, WalletOperation} from '../domain/wallet.ts';
+import type {projectWallet} from '../domain/wallet.ts';
 
-const emptyHistory: readonly WalletOperation[] = [];
 const money = (amount?: number) => amount === undefined ? 'Indisponível' : formatBRL(amount);
 
-export function HomePlanning({month, today, context, openBudget, ready, history = emptyHistory}: {
-  month: string; today: string; context: UserContext; openBudget: () => Promise<BudgetStore>;
-  ready: boolean; history?: readonly WalletOperation[];
+export function HomePlanning({ready, metrics, error}: {
+  ready: boolean; metrics?: ReturnType<typeof projectBudget>; error?: boolean;
 }) {
-  const [budget, setBudget] = useState<{month: string; record?: BudgetRecord; error?: boolean}>();
-
-  useEffect(() => {
-    if (!ready) return;
-    let active = true;
-    async function load() {
-      try {
-        const store = await openBudget();
-        try {
-          if (!active) return;
-          const record = readBudgetRecord(context, await store.find(context));
-          if (active) setBudget({month, record});
-        } finally { store.close(); }
-      } catch {
-        if (active) setBudget({month, error: true});
-      }
-    }
-    void load();
-    return () => { active = false; };
-  }, [context, month, openBudget, ready]);
-
-  const result = budget?.month === month ? budget : undefined;
-  let metrics: ReturnType<typeof projectBudget> | undefined;
-  let projectionError = false;
-  try {
-    if (ready) {
-      const plan = result?.record && resolveBudget(result.record.changes, month)?.plan;
-      metrics = projectBudget(history, month, today, plan);
-    }
-  } catch {
-    projectionError = true;
-  }
-
   return <section className="wallet-card home-planning" aria-labelledby="home-planning-title" data-testid="home-planning">
     <div className="flex items-center justify-between gap-2">
       <h2 id="home-planning-title">Limites diários</h2>
@@ -56,15 +18,12 @@ export function HomePlanning({month, today, context, openBudget, ready, history 
         do período. Dias úteis vão de segunda a sexta. Por exemplo, se restam R$ 100,00 e cinco dias úteis,
         o limite é de R$ 20,00 por dia útil. Esses limites são orientativos.</FinancialHelp>
     </div>
-    {!ready ? <p role="status">Indicadores aguardam uma leitura válida da carteira.</p>
-      : projectionError ? <p role="alert" className="wallet-error">Não foi possível calcular os indicadores deste mês.</p> : <>
-      {!result && <p role="status">Consultando orçamento…</p>}
-      {result?.error && <p role="alert" className="wallet-error">Não foi possível consultar o orçamento.</p>}
-      {result?.record && <dl className="wallet-summary">
+    {error ? <p role="alert" className="wallet-error">Não foi possível consultar os limites deste mês.</p>
+      : !ready ? <p role="status">Indicadores aguardam uma leitura válida.</p>
+      : <dl className="wallet-summary">
         <div><dt>Por dia útil</dt><dd>{money(metrics?.total.businessLimit)}</dd></div>
         <div><dt>Por dia corrido</dt><dd>{money(metrics?.total.calendarLimit)}</dd></div>
       </dl>}
-    </>}
   </section>;
 }
 
