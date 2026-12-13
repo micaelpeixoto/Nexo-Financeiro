@@ -21,3 +21,14 @@ test('o verificador exige abertura e preserva os bloqueios das APIs e da exclus�
     assert.throws(() => assertWalletStorage([['open', 'nexo-v2', 5], access]), /fora do armazenamento/);
   }
 });
+
+test('somente a preferência de boas-vindas pode acessar o localStorage', () => {
+  const index = ['open', 'nexo-v2', 7];
+  assert.doesNotThrow(() => assertWalletStorage([
+    index, ['localStorage', 'getItem', 'nexo-v2:welcome-seen'], ['localStorage', 'setItem', 'nexo-v2:welcome-seen', '1'],
+  ], 7));
+  for (const access of [
+    ['localStorage', 'getItem', 'wallet'], ['localStorage', 'setItem', 'nexo-v2:welcome-seen', 'carteira'],
+    ['localStorage', 'clear'], ['localStorage', 'getItem', 'outro'],
+  ]) assert.throws(() => assertWalletStorage([index, access], 7), /fora da preferência/);
+});

@@ -456,7 +456,7 @@
 .budget-mode p, .budget-usage small { color: var(--nexo-texto-secundario); font-size: 0.75rem; }
 .budget-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
   gap: 0.5rem;
   padding-top: 0.75rem;
   border-top: 1px solid rgb(255 255 255 / 12%);
@@ -464,6 +464,7 @@
 .budget-metrics-grid > div {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.375rem 0.625rem;
@@ -471,7 +472,7 @@
   background: rgb(31 35 48 / 55%);
 }
 .budget-metrics-grid dt { font-size: 0.6875rem; color: var(--nexo-texto-secundario); }
-.budget-metrics-grid dd { font-size: 0.75rem; font-weight: 750; }
+.budget-metrics-grid dd { font-size: 0.75rem; font-weight: 750; white-space: nowrap; margin-inline-start: auto; }
 .budget-figures progress, .reserve-goals progress { display: block; appearance: none; height: 0.625rem; width: 100%; border: 0; border-radius: 999px; overflow: hidden; background: var(--nexo-superficie); }
 .budget-figures progress::-webkit-progress-bar, .reserve-goals progress::-webkit-progress-bar { background: var(--nexo-superficie); }
 .budget-figures progress::-webkit-progress-value, .reserve-goals progress::-webkit-progress-value { background: var(--nexo-positivo); border-radius: 999px; }
@@ -580,3 +581,19 @@ body { user-select: text; }
 .wallet > [data-current-screen] { min-width: 0; }
 .budget-panel { grid-template-columns: minmax(0, 1fr); }
 .budget-pillars > .budget-figures { min-width: 0; }
+
+.wallet .movement-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 0.875rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  inline-size: 100%;
+  padding: 0.25rem 0.375rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+.wallet .movement-row:hover, .wallet .movement-row:focus-visible { background: var(--nexo-superficie); }
+.wallet .movement-chevron { grid-column: 3; color: var(--nexo-texto-secundario); }

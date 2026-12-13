@@ -180,3 +180,11 @@ test('formulário sob demanda precisa estar montado e habilitado após o acionam
     report, reserveFormChecks, timing());
   assert.deepEqual(report.steps.map(step => step.firstSatisfiedMs), [100, 200]);
 });
+
+test('na volta à carteira, o clique deve atingir o botão Início', async () => {
+  const {assertBackupHomeClick} = await import('./nexo-v2-browser.mjs');
+  const home = {type: 'click', target: {tag: 'BUTTON', label: 'Início'}};
+  assert.doesNotThrow(() => assertBackupHomeClick([home]));
+  assert.throws(() => assertBackupHomeClick([{...home, target: {tag: 'INPUT', label: null}}]), /não atingiu Início/);
+  assert.throws(() => assertBackupHomeClick([{...home, target: {tag: 'BUTTON', label: 'Mais'}}]), /não atingiu Início/);
+});

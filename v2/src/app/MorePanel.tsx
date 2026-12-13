@@ -1,3 +1,4 @@
+import type {GuideMode} from './guide/Guide';
 import {useEffect, useMemo, useState} from 'react';
 import {BarChart3, CalendarDays, ChevronRight, CircleDollarSign, CircleHelp, DatabaseBackup, FlaskConical, RefreshCw, ShieldCheck} from 'lucide-react';
 import {calendarMonth} from '../modules/financeiro/presentation/wallet-views';
@@ -15,7 +16,7 @@ const shortcuts = [
   {page: 'calendario', icon: CalendarDays, label: 'Calendário', detail: 'Consultar vencimentos e movimentações'},
   {page: 'saldo-inicial', icon: CircleDollarSign, label: 'Saldo inicial', detail: 'Definir ou corrigir o ponto de partida da carteira'},
   {page: 'relatorios', icon: BarChart3, label: 'Relatórios', detail: 'Consultar resultados, evolução e demonstrativo'},
-  {page: 'ajuda', icon: CircleHelp, label: 'Ajuda', detail: 'Entender saldos, pagamentos e armazenamento'},
+  {page: 'ajuda', icon: CircleHelp, label: 'Ajuda e tutorial', detail: 'Rever boas-vindas, tutorial e manual'},
   {page: 'demonstracao', icon: FlaskConical, label: 'Demonstração', detail: 'Explorar um exemplo com dados fictícios'},
 ] as const;
 export type MoreScreen = typeof shortcuts[number]['page'];
@@ -165,9 +166,14 @@ export function CalendarPanel({context, month, onMonthChange}: {context: UserCon
   </section>;
 }
 
-export function HelpPanel() {
+export function HelpPanel({onGuide}: {onGuide: (mode: GuideMode) => void}) {
   return <section className="wallet-card help-list" aria-labelledby="help-title">
     <h2 id="help-title" tabIndex={-1}>Como usar o Nexo</h2>
+    <div className="wallet-actions">
+      <button type="button" onClick={() => onGuide('welcome')}>Rever boas-vindas</button>
+      <button type="button" onClick={() => onGuide('tutorial')}>Abrir tutorial</button>
+      <button type="button" onClick={() => onGuide('manual')}>Abrir manual ilustrado</button>
+    </div>
     <details><summary>O que é saldo livre?</summary><p>É o valor disponível na carteira. O saldo total também inclui a reserva geral e os valores guardados em metas.</p></details>
     <details><summary>Quando um lançamento entra no saldo?</summary><p>Consulte o Extrato e registre o pagamento ou recebimento com a data efetiva. O calendário separa vencimentos pendentes de movimentações efetivas.</p></details>
     <details><summary>Onde acompanho meu planejamento?</summary><p>O orçamento mostra planejado, realizado e comprometido nos três pilares. No Início ficam os saldos e os limites diários. O cartão Reserva e Metas do Orçamento mostra o valor guardado no mês. Na aba Metas você acompanha a reserva geral e cada objetivo.</p></details>

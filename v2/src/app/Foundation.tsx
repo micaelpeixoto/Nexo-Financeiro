@@ -15,6 +15,8 @@ import {BackupPanel, backupChannel} from '../modules/financeiro/presentation/Bac
 import {openIndexedDbBackup} from '../modules/financeiro/infrastructure/indexeddb-backup';
 
 import {CalendarPanel, DemoPanel, HelpPanel, MoreMenu, moreTitle, type MoreScreen} from './MorePanel';
+import {Guide, type GuideMode} from './guide/Guide';
+import {markWelcomeSeen, shouldShowWelcome} from './guide/welcomePreference';
 
 type Screen = WalletScreen | 'orcamento' | 'metas' | 'mais' | MoreScreen;
 const titles: Record<Screen, string> = {
@@ -30,6 +32,8 @@ const tabScreens: Record<TabType, Screen> = {
 
 export function Foundation() {
   const [month, setMonth] = useState(() => todayLocal().slice(0, 7));
+  const [guide, setGuide] = useState<GuideMode | undefined>(() =>
+    shouldShowWelcome(() => window.localStorage) ? 'welcome' : undefined);
   const [screen, setScreen] = useState<Screen>('inicio');
   const [reserveEntry, setReserveEntry] = useState<string>();
   const walletScreen = screen === 'inicio' || screen === 'extrato' || screen === 'novo' || screen === 'saldo-inicial';
@@ -98,6 +102,11 @@ export function Foundation() {
     title?.focus();
   }, [screen]);
 
+  function closeGuide() {
+    markWelcomeSeen(() => window.localStorage);
+    setGuide(undefined);
+  }
+
   return <>
     <OriginalHeader>
       {(screen === 'inicio' || screen === 'extrato' || screen === 'orcamento' || screen === 'calendario') &&
@@ -141,7 +150,7 @@ export function Foundation() {
         </div>}
       </Fragment>}
       {screen === 'mais' && <div data-current-screen><MoreMenu navigate={navigate} /></div>}
-      {screen === 'ajuda' && <div data-current-screen><HelpPanel /></div>}
+      {screen === 'ajuda' && <div data-current-screen><HelpPanel onGuide={setGuide} /></div>}
       {screen === 'demonstracao' && <div data-current-screen><DemoPanel /></div>}
       {screen === 'calendario' && generation !== undefined && <div data-current-screen key={generation}><CalendarPanel month={month} onMonthChange={setMonth} context={context} /></div>}
       {screen === 'relatorios' && generation !== undefined && <div data-current-screen key={generation}>
@@ -149,6 +158,11 @@ export function Foundation() {
       </div>}
       {screen === 'backup' && <div data-current-screen><BackupPanel context={owner} generation={generation} onRestored={restored} /></div>}
     </main>
+
+    {guide && <Guide mode={guide} onMode={setGuide} onClose={closeGuide} onDemo={() => {
+      closeGuide();
+      navigate('demonstracao');
+    }} />}
 
     <OriginalNavigation
       activeTab={screen === 'novo' ? 'new' : moreArea ? 'menu' : screen === 'metas' ? 'goals'
