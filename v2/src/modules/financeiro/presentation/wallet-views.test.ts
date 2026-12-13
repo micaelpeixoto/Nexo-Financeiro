@@ -82,10 +82,10 @@ test('centraliza transferências por data e mantém vínculos com o nome histór
     {kind: 'goal-close', id: 'encerra', goalId: 'viagem', status: 'completed', destination: 'free', effectiveDate: '2028-03-02'},
   ]);
   const rows = reserveLedger(fixture, {...filters, status: 'transferencias'});
-  assert.deepEqual(rows.map(row => [row.id, row.date, row.amount, row.origin, row.destination]), [
-    ['encerra', '2028-03-02', 1000, 'Meta: Praia', 'Saldo livre'],
-    ['realoca', feb, 1000, 'Reserva geral', 'Meta: Férias'],
-    ['reserva', feb, 2000, 'Saldo livre', 'Reserva geral'],
+  assert.deepEqual(rows.map(row => [row.id, row.date, row.amount, row.origin, row.destination, row.goalId]), [
+    ['encerra', '2028-03-02', 1000, 'Meta: Praia', 'Saldo livre', 'viagem'],
+    ['realoca', feb, 1000, 'Reserva geral', 'Meta: Férias', 'viagem'],
+    ['reserva', feb, 2000, 'Saldo livre', 'Reserva geral', undefined],
   ]);
   assert.deepEqual(reserveLedger(fixture, {...filters, month: '2028-02', search: 'ferias'}).map(row => row.id),
     ['realoca', 'cria-meta']);

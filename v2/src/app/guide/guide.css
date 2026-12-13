@@ -1,0 +1,588 @@
+.nexo-guide {
+  --guide-canvas: #13161e;
+  --guide-surface: #191d28;
+  --guide-surface-alt: #1f2330;
+  --guide-surface-hover: #262b3b;
+  --guide-border: #2c3142;
+  --guide-border-strong: #414659;
+  --guide-text: #ffffff;
+  --guide-text-soft: #d4d7e1;
+  --guide-text-muted: #a6abb9;
+  --guide-crimson: #dc143c;
+  --guide-crimson-fill: #b31236;
+  --guide-crimson-hover: #c9143d;
+  --guide-crimson-tint: rgb(220 20 60 / 14%);
+  --guide-crimson-border: rgb(220 20 60 / 38%);
+  --guide-focus: #fbc2ce;
+
+  box-sizing: border-box;
+  width: min(calc(100% - 1rem), 30rem);
+  max-height: calc(100dvh - 1.25rem);
+  margin: auto;
+  padding: 0 1rem 1rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--guide-border-strong);
+  border-radius: 1.5rem;
+  background: var(--guide-canvas);
+  color: var(--guide-text);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 55%);
+}
+
+.nexo-guide[data-guide-mode='welcome'] {
+  background:
+    radial-gradient(120% 55% at 50% 0%, rgb(220 20 60 / 16%) 0%, rgb(220 20 60 / 0%) 70%),
+    var(--guide-canvas);
+}
+
+.nexo-guide::backdrop {
+  background: rgb(9 10 15 / 84%);
+  backdrop-filter: blur(4px);
+}
+
+.nexo-guide *,
+.nexo-guide *::before,
+.nexo-guide *::after {
+  box-sizing: border-box;
+}
+
+.nexo-guide svg {
+  flex: none;
+}
+
+/* Cabeçalho compacto e firme */
+.guide-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+  margin-inline: -1rem;
+  padding: 0.875rem 1rem;
+  background: rgb(19 22 30 / 94%);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--guide-border);
+}
+
+.nexo-guide[data-guide-mode='welcome'] .guide-header {
+  background: transparent;
+  backdrop-filter: none;
+  border-bottom-color: transparent;
+  padding-top: 1.25rem;
+  padding-bottom: 0.5rem;
+}
+
+.guide-brand-slot {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.guide-header-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.375rem;
+  height: 2.375rem;
+  flex: none;
+  border-radius: 0.875rem;
+  background: var(--guide-crimson-tint);
+  border: 1px solid var(--guide-crimson-border);
+  color: #ff6b86;
+}
+
+.nexo-guide[data-guide-mode='welcome'] .guide-header-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 1rem;
+}
+
+.nexo-guide h2 {
+  margin: 0;
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  color: var(--guide-text);
+}
+
+.nexo-guide[data-guide-mode='welcome'] h2 {
+  font-size: 1.25rem;
+}
+
+.nexo-guide h2:focus-visible,
+.nexo-guide h3:focus-visible {
+  outline: 2px solid var(--guide-focus);
+  outline-offset: 3px;
+  border-radius: 0.375rem;
+}
+
+/* Botões e foco acessível */
+.nexo-guide :is(button, a) {
+  min-height: 44px;
+  font-family: inherit;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 120ms ease;
+}
+
+.nexo-guide button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.9375rem;
+  border: 1px solid var(--guide-border-strong);
+  border-radius: 0.875rem;
+  background: var(--guide-surface-alt);
+  color: var(--guide-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+
+.nexo-guide button:not(:disabled):active {
+  transform: scale(0.985);
+}
+
+.nexo-guide button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.nexo-guide button.guide-primary {
+  background: var(--guide-crimson-fill);
+  border-color: var(--guide-crimson);
+  color: var(--guide-text);
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgb(220 20 60 / 24%);
+}
+
+.nexo-guide button.guide-primary:not(:disabled):hover {
+  background: var(--guide-crimson-hover);
+}
+
+.nexo-guide button.guide-secondary {
+  background: var(--guide-surface-alt);
+  border-color: var(--guide-border-strong);
+  color: var(--guide-text);
+}
+
+.nexo-guide button.guide-secondary:not(:disabled):hover {
+  background: var(--guide-surface-hover);
+  border-color: #545b73;
+}
+
+.nexo-guide button.guide-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--guide-text-muted);
+  font-weight: 600;
+}
+
+.nexo-guide button.guide-ghost:hover {
+  color: var(--guide-text);
+  background: rgb(255 255 255 / 5%);
+}
+
+.nexo-guide button.guide-close-btn {
+  flex: none;
+  padding: 0.5rem 0.75rem;
+  border-color: var(--guide-border);
+  background: var(--guide-surface);
+  color: var(--guide-text-soft);
+  font-size: 0.8125rem;
+  border-radius: 0.75rem;
+}
+
+.nexo-guide button.guide-close-btn:hover {
+  background: var(--guide-surface-hover);
+  color: var(--guide-text);
+}
+
+.nexo-guide button.guide-full-btn {
+  width: 100%;
+}
+
+.nexo-guide :focus-visible {
+  outline: 2px solid var(--guide-focus);
+  outline-offset: 2px;
+}
+
+/* Boas-vindas */
+.guide-welcome {
+  padding-top: 0.25rem;
+}
+
+.guide-welcome-copy {
+  margin: 0.5rem 0 1.25rem;
+  color: var(--guide-text-soft);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.guide-actions {
+  display: grid;
+  gap: 0.625rem;
+  margin-block: 0.875rem;
+}
+
+.guide-welcome-actions {
+  margin-bottom: 0.125rem;
+}
+
+.guide-pagination {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin-top: 1rem;
+  margin-bottom: 0.625rem;
+}
+
+/* Tutorial: barra segmentada clicável mantendo <progress> acessível */
+.guide-tutorial {
+  padding-top: 0.75rem;
+}
+
+.guide-progress {
+  margin-bottom: 0.875rem;
+}
+
+.guide-progress-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.125rem;
+}
+
+.guide-progress label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--guide-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-progress-pct {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--guide-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-progress-native {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.guide-segments {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.nexo-guide button.guide-segment {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  box-shadow: none;
+}
+
+.guide-segment-bar {
+  display: block;
+  width: 100%;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: #272c3c;
+  transition: background-color 160ms ease, transform 120ms ease;
+}
+
+.guide-segment[data-state='done'] .guide-segment-bar {
+  background: rgb(220 20 60 / 48%);
+}
+
+.guide-segment[data-state='active'] .guide-segment-bar {
+  background: var(--guide-crimson);
+}
+
+.guide-segment:hover .guide-segment-bar {
+  transform: scaleY(1.35);
+}
+
+/* Capítulos (Tutorial e Manual) */
+.guide-chapter-tutorial {
+  padding: 1rem;
+  border: 1px solid var(--guide-border);
+  border-radius: 1.125rem;
+  background: var(--guide-surface);
+}
+
+.guide-chapter-manual {
+  padding-block: 1.25rem;
+  border-top: 1px solid var(--guide-border);
+  scroll-margin-top: 4.5rem;
+}
+
+.guide-chapter-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.guide-chapter-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  border-radius: 0.875rem;
+  background: var(--guide-crimson-tint);
+  border: 1px solid var(--guide-crimson-border);
+  color: #ff6b86;
+}
+
+.guide-chapter-heading-group {
+  min-width: 0;
+  flex: 1;
+}
+
+.guide-chapter-kicker {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--guide-text-muted);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 0.125rem;
+}
+
+.nexo-guide h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--guide-text);
+  scroll-margin-top: 4.75rem;
+}
+
+.guide-chapter-intro {
+  margin: 0.875rem 0 0.875rem;
+  color: var(--guide-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+/* Passos numerados com visual limpo */
+.guide-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: guide-step-item;
+  display: grid;
+  gap: 0.625rem;
+}
+
+.guide-steps li {
+  counter-increment: guide-step-item;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.625rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid rgb(255 255 255 / 6%);
+  color: #eceef4;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.guide-steps li:first-child {
+  padding-top: 0.125rem;
+  border-top: 0;
+}
+
+.guide-steps li::before {
+  content: counter(guide-step-item);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 0.1rem;
+  border-radius: 0.5rem;
+  background: var(--guide-crimson-tint);
+  color: #ff8ea2;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Manual ilustrado: índice em cartões com número e ícone */
+.guide-manual {
+  padding-top: 0.875rem;
+}
+
+.guide-toc {
+  margin-bottom: 1rem;
+}
+
+.guide-toc-meta {
+  margin: 0 0 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--guide-text-muted);
+}
+
+.guide-index {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.guide-index-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6875rem 0.75rem;
+  border: 1px solid var(--guide-border);
+  border-radius: 0.9375rem;
+  background: var(--guide-surface);
+  color: var(--guide-text);
+  text-decoration: none;
+}
+
+.guide-index-card:hover {
+  background: var(--guide-surface-alt);
+  border-color: var(--guide-border-strong);
+}
+
+.guide-index-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  flex: none;
+  border-radius: 0.6875rem;
+  background: var(--guide-crimson-tint);
+  border: 1px solid rgb(220 20 60 / 28%);
+  color: #ff6b86;
+}
+
+.guide-index-body {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.guide-index-num {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--guide-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-index-title {
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--guide-text);
+}
+
+.guide-index-chevron {
+  color: var(--guide-text-muted);
+}
+
+/* Moldura das capturas originais */
+.guide-figure {
+  margin: 1rem 0 0;
+}
+
+.guide-figure-frame {
+  display: flex;
+  justify-content: center;
+  padding: 0.625rem;
+  border: 1px solid var(--guide-border);
+  border-radius: 1rem;
+  background: #0d1017;
+}
+
+.guide-figure img {
+  display: block;
+  width: min(100%, 22rem);
+  height: auto;
+  border-radius: 0.6875rem;
+}
+
+.guide-figure figcaption {
+  margin-top: 0.4375rem;
+  color: var(--guide-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.guide-manual-close {
+  margin-top: 0.5rem;
+}
+
+/* Ajuste fino para telas de 320px */
+@media (max-width: 359px) {
+  .nexo-guide {
+    width: calc(100% - 0.75rem);
+    padding: 0 0.75rem 0.875rem;
+    border-radius: 1.25rem;
+  }
+
+  .guide-header {
+    margin-inline: -0.75rem;
+    padding: 0.75rem;
+  }
+
+  .nexo-guide h2 {
+    font-size: 1rem;
+  }
+
+  .guide-chapter-tutorial {
+    padding: 0.875rem;
+  }
+
+  .nexo-guide button {
+    padding-inline: 0.6875rem;
+    font-size: 0.8125rem;
+  }
+
+  .guide-index-card {
+    padding: 0.625rem;
+    gap: 0.5625rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexo-guide :is(button, a),
+  .guide-segment-bar {
+    transition: none;
+  }
+}

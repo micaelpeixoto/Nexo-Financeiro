@@ -138,7 +138,7 @@ export function reserveLedger(projected: Pick<Projection, 'reserveEvents'>, filt
       label = operation.kind === 'goal-create' ? 'Meta criada' : 'Meta editada';
     }
     if (search && !normalize([label, operation.kind === 'reserve-transfer' && reserveTransferLabels[operation.transfer], operation.id, goal, origin, destination].join(' ')).includes(search)) return [];
-    return [{id: operation.id, label, date, amount, goal, origin, destination, internal}];
+    return [{id: operation.id, label, date, amount, goal, goalId: operation.goalId, origin, destination, internal}];
   });
   return rows.reverse().sort((a, b) => b.date.localeCompare(a.date));
 }

@@ -173,6 +173,12 @@ export function observeEnterActivation(document) {
   };
 }
 
+export function assertBackupHomeClick(events) {
+  const click = events.find(event => event.type === 'click');
+  assert.ok(click?.target?.tag === 'BUTTON' && click.target.label === 'Início',
+    'O clique nativo ao voltar da recuperação não atingiu Início');
+}
+
 export function diagnoseReserveEnter(state) {
   const events = state?.enterEvents ?? [];
   const enter = type => events.some(event => event.type === type && event.key === 'Enter' && event.trusted);
@@ -896,6 +902,7 @@ async function main() {
       assert.equal(events[1].charCode, 13);
       assert.equal(events[2].detail, 0);
       assert.ok(events.every(event => event.trusted && !event.defaultPrevented));
+      return events;
     }
     const noOverflow = () => evaluate(`Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= ${width}`);
     await send('Page.bringToFront');
@@ -938,7 +945,9 @@ async function main() {
     await wait(heading('Revisar substituição'), 'foco na recuperação');
     assert.ok(await evaluate("document.querySelector('[aria-labelledby=backup-title]').textContent.includes('cópia preventiva')"));
     await enter(button('Cancelar restauração'), 'cancelar recuperação');
-    await enter("document.querySelector('nav button[aria-label=Início]')", 'voltar à carteira');
+    await wait(`document.querySelector('${fileSelector}') === document.activeElement`, 'devolução de foco após cancelar recuperação');
+    const homeEvents = await enter("document.querySelector('nav button[aria-label=Início]')", 'voltar à carteira');
+    assertBackupHomeClick(homeEvents);
     await wait("Boolean(document.querySelector('nav button[aria-label=Início][aria-current=page]'))", 'navegação para carteira');
     // A criação da recorrência seleciona seu mês futuro. A recarga retorna ao mês atual.
     const currentMonth = new Intl.DateTimeFormat('pt-BR', {month: 'long', year: 'numeric', timeZone: 'UTC'})
@@ -988,7 +997,26 @@ async function main() {
       await send('Page.addScriptToEvaluateOnNewDocument', {source: storageProbe});
       const navigation = await send('Page.navigate', {url: origin + '/'});
       assert.equal(navigation.errorText, undefined, 'Falha de navegação');
-      const actual = await waitForSnapshot(send, origin, result);
+      let actual = await waitForSnapshot(send, origin, result);
+      const welcome = await send('Runtime.evaluate', {
+        expression: `(() => {
+          const dialog = document.querySelector('.nexo-guide[open]');
+          const button = [...(dialog?.querySelectorAll('button') ?? [])].find(item => item.textContent === 'Pular');
+          if (!button) return false;
+          button.focus();
+          return document.activeElement === button;
+        })()`,
+        returnByValue: true,
+      });
+      assert.equal(welcome.exceptionDetails, undefined);
+      if (welcome.result.value) {
+        await dispatchPilotKey(send, 'Enter', 'Enter', 13);
+        const closed = await send('Runtime.evaluate', {
+          expression: "Boolean(!document.querySelector('.nexo-guide[open]'))", returnByValue: true,
+        });
+        assert.equal(closed.result.value, true, 'O passo Pular deve fechar as boas-vindas');
+        actual = await waitForSnapshot(send, origin, result);
+      }
 
       assert.equal(actual.heading, 'Carteira pessoal');
       assert.equal(actual.development, 'Ambiente de desenvolvimento');

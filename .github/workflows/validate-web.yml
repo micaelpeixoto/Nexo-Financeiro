@@ -480,6 +480,14 @@ jobs:
         if: ${{ !cancelled() && steps.reports.outputs.present == 'true' && steps.install.outcome == 'success' }}
         run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/application/reports.test.ts
 
+      - name: Verificar preferência local de boas-vindas da 02.10
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node --test --test-isolation=none --test-reporter=tap v2/src/app/guide/welcomePreference.test.ts
+
+      - name: Verificar projeções de apresentação da carteira
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node --test --test-isolation=none --test-reporter=tap v2/src/modules/financeiro/presentation/wallet-views.test.ts
+
       - name: Conferir arquivos obrigatórios no escopo do TypeScript
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.v2.outcome == 'success' && steps.contracts.outcome == 'success' && steps.finance-core.outcome == 'success' && steps.persistence.outcome == 'success' }}
         env:

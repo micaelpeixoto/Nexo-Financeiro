@@ -3,10 +3,10 @@ import {MomentPanel, useReportData} from './ReportsPanel';
 import {projectBudget, resolveBudget} from '../domain/budget';
 import {CategoryIcon} from '../../../../../src/components/CategoryIcon';
 import {OriginalCloseButton, OriginalDetailDialog, RecordIdentifiers} from '../../../app/LegacyPresentation';
-import {CalendarDays, CheckCircle2, Clock, Filter, Plus, RefreshCw, Search} from 'lucide-react';
+import {CalendarDays, CheckCircle2, ChevronRight, Clock, Filter, Plus, RefreshCw, Search} from 'lucide-react';
 import {SeriesCreateForm, SeriesDetails, SeriesReview} from './SeriesPanel.tsx';
 import {formatAggregateBRL, ledgerView, reserveLedger} from './wallet-views.ts';
-import {useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEventHandler, type ReactNode} from 'react';
 import {formatBRL, parseBRLCents, subtractCents} from '../../../shared/money/money.ts';
 import {civilDate, formatBrazilianDate, monthlyDueDate, parseBrazilianDate} from '../../../shared/dates/civil-date.ts';
 import {
@@ -15,7 +15,7 @@ import {
 } from '../application/wallet-store.ts';
 import {
   entryStatus, isIncome, isReserveOperation, isSeriesOperation, expenseCategories, incomeCategories, projectWallet, settlementTiming,
-  type WalletCategory, type WalletEntry, type WalletOperation,
+  type WalletCategory, type WalletEntry, type WalletMovement, type WalletOperation,
 } from '../domain/wallet.ts';
 
 export type WalletScreen = 'inicio' | 'extrato' | 'novo' | 'saldo-inicial';
@@ -134,7 +134,64 @@ function EntryForm({today, locked, submit}: {
   </section>;
 }
 
-function EntryDetails({entry, history, today, locked, submit, onMetas, onClose, modal, onSeries, seriesType, occurrenceFocusRequest}: {
+function MovementRow({label, description, amount, tone, dialog, expanded, onClick}: {
+  label: string; description: string; amount?: string; tone?: string; dialog?: boolean;
+  expanded?: boolean; onClick: MouseEventHandler<HTMLButtonElement>;
+}) {
+  return <button type="button" className="movement-row text-left" aria-haspopup={dialog ? 'dialog' : undefined}
+    aria-expanded={expanded} onClick={onClick}>
+    <span className="min-w-0">
+      <strong className="block text-xs font-semibold text-slate-100">{label}</strong>
+      <small className="block text-[11px] text-slate-400 mt-0.5">{description}</small>
+    </span>
+    {amount !== undefined && <span className={`text-xs font-bold tabular-nums text-right ${tone ?? ''}`}>{amount}</span>}
+    <ChevronRight size={14} className="movement-chevron" aria-hidden="true" />
+  </button>;
+}
+
+function MovementDetails({title, description, date, amount, origin, destination, children, onClose}: {
+  title: string; description?: string; date: string; amount?: string; origin?: string;
+  destination?: string; children: ReactNode; onClose: () => void;
+}) {
+  return <OriginalDetailDialog label="Detalhes da movimentação" onClose={onClose}>
+    <div className="flex items-center justify-between gap-2 mb-4">
+      <h3 className="min-w-0" data-detail-title tabIndex={-1}>{title}</h3>
+      <OriginalCloseButton onClose={onClose} />
+    </div>
+    {description && <p className="text-sm mb-3">{description}</p>}
+    <dl className="wallet-summary detail-metadata">
+      <div><dt>Data efetiva</dt><dd>{brDate(date)}</dd></div>
+      {amount !== undefined && <div><dt>Valor</dt><dd>{amount}</dd></div>}
+      {origin && <div><dt>Origem</dt><dd>{origin}</dd></div>}
+      {destination && <div><dt>Destino</dt><dd>{destination}</dd></div>}
+    </dl>
+    <RecordIdentifiers>{children}</RecordIdentifiers>
+  </OriginalDetailDialog>;
+}
+
+function MovementIdentifiers({movement, history}: {movement: WalletMovement; history: readonly WalletOperation[]}) {
+  const {operation, entry, goalId} = movement;
+  const undo = movement.undone && history.find(o => o.kind === 'undo' && o.settlementId === operation.id);
+  return <>
+    <p>Operação {operation.id}</p>
+    <p>Lançamento {entry.id}</p>
+    {operation.kind === 'reverse' && <p>Registro vinculado {operation.settlementId}</p>}
+    {goalId && <p>Meta {goalId}</p>}
+    {undo && <p>Desfazimento {undo.id}</p>}
+  </>;
+}
+
+function movementLabel(movement: WalletMovement) {
+  return movement.operation.kind === 'reverse' ? reasonTitle(movement.operation.reason) :
+    movement.undone ? 'Movimentação desfeita' : isIncome(movement.entry.category) ? 'Recebimento' : 'Pagamento';
+}
+
+function movementValue(movement: WalletMovement) {
+  return movement.undone ? 'Sem efeito' : formatBRL(movement.effect);
+}
+
+function EntryDetails({entry, history, today, locked, submit, onMetas, onClose, modal, onSeries, seriesType, occurrenceFocusRequest, movement}: {
+  movement?: WalletMovement;
   onSeries: () => void; seriesType?: 'Parcelamento' | 'Recorrência'; occurrenceFocusRequest: number;
   onClose: () => void; modal: boolean; onMetas: (entryId?: string) => void; entry: WalletEntry; history: readonly WalletOperation[]; today: ReturnType<typeof todayLocal>;
   locked: boolean; submit: (draft: Draft) => void;
@@ -192,8 +249,12 @@ function EntryDetails({entry, history, today, locked, submit, onMetas, onClose, 
       <button type="button" data-see-series onClick={onSeries}>Ver {seriesType.toLocaleLowerCase('pt-BR')}</button>
     </div>}
     <RecordIdentifiers>
-      <p>Lançamento {operation.id}</p>
+      {!movement && <p>Lançamento {operation.id}</p>}
       {entry.series && <p>{seriesType} · {entry.series.id}</p>}
+      {movement && <>
+        <p>{movementLabel(movement)} · {movementValue(movement)} · {brDate(movement.operation.effectiveDate)}</p>
+        <MovementIdentifiers movement={movement} history={history} />
+      </>}
     </RecordIdentifiers>
     <ul className="wallet-audit" aria-label="Histórico do lançamento">{actions.map(o => {
       const label = o.kind === 'settle' ? `${settlementTiming(operation, o.effectiveDate)} · ${brDate(o.effectiveDate)}` :
@@ -259,6 +320,13 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, on
   const [selected, select] = useState<string>();
   const [occurrenceFocusRequest, requestOccurrenceFocus] = useState(0);
   const [seriesId, showSeries] = useState<string>();
+  const [selectedMovement, selectMovement] = useState<string>();
+  const movementOpener = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    selectMovement(undefined);
+    movementOpener.current = null;
+  }, [screen, screenActive, month]);
   const [openingOpen, setOpeningOpen] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [loaded, setLoaded] = useState(false);
@@ -487,6 +555,18 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, on
   const {entries, movements} = ledger;
   const reserveRows = screen === 'extrato' ? reserveLedger(projected, monthlyFilters) : [];
   const goalNames = new Map(projected.goals.map(goal => [goal.id, goal.name]));
+  const activeMovement = movements.find(m => m.operation.id === selectedMovement);
+  const activeOccurrence = activeMovement && projected.findEntry(activeMovement.entry.id)?.series;
+  const activeReserveRow = reserveRows.find(row => row.id === selectedMovement);
+
+  function closeEntry() {
+    select(undefined);
+    showSeries(undefined);
+    selectMovement(undefined);
+    if (movementOpener.current?.isConnected) movementOpener.current.focus();
+    movementOpener.current = null;
+  }
+
   const transfersOnly = filters.status === 'transferencias';
   const home = useReportData(context, screen === 'inicio' && screenActive && loaded);
   const homeHistory = home.snapshot?.wallet?.operations;
@@ -695,7 +775,7 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, on
         const badge = entryStatusBadge(entry, today);
         return <li key={entry.operation.id}>
           <button type="button" data-entry-series={entry.series?.id} className="ledger-row p-3 text-left" aria-expanded={selected === entry.operation.id}
-            onClick={() => { showSeries(undefined); select(selected === entry.operation.id ? undefined : entry.operation.id); }}>
+            onClick={() => { selectMovement(undefined); movementOpener.current = null; showSeries(undefined); select(selected === entry.operation.id ? undefined : entry.operation.id); }}>
             <EntryIcon category={entry.operation.category} />
             <span className="min-w-0">
               <strong className="text-xs font-bold text-slate-100 block truncate">{entry.operation.description}</strong>
@@ -718,13 +798,15 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, on
           Ver recorrência · {item.description}
         </button>)}
       </section>}
-      {!transfersOnly && detail && <EntryDetails onClose={() => { select(undefined); showSeries(undefined); }}
+      {!transfersOnly && detail && <EntryDetails onClose={closeEntry}
+        movement={activeOccurrence && activeMovement?.entry.id === selected ? activeMovement : undefined}
         onSeries={() => showSeries(entrySeries?.seriesId)} seriesType={entrySeries ? entrySeries.mode === 'installments' ? 'Parcelamento' : 'Recorrência' : undefined} onMetas={onMetas} key={[detail.operation.id, detail.cancelled, detail.settlement?.operation.id, detail.settlement?.reversed].join(':')}
         entry={detail} history={record?.operations ?? []} today={today} locked={locked} occurrenceFocusRequest={occurrenceFocusRequest}
         modal={!detail.series && !busy && !attempt && !feedback?.error}
         submit={draft => submit(draft, !detail.series && !feedback?.error)} />}
       {!transfersOnly && focusedSeries && <SeriesDetails key={focusedSeries.seriesId} wallet={projected} today={today}
         series={focusedSeries} entryId={selected} locked={locked} submit={submit} selectEntry={id => {
+          selectMovement(undefined);
           select(id);
           requestOccurrenceFocus(request => request + 1);
         }}
@@ -735,27 +817,25 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, on
           <span className="text-[11px] text-slate-400 tabular-nums">{movements.length}</span>
         </div>
         <ul className="wallet-audit">{movements.map(m => {
-          const kindLabel = m.operation.kind === 'reverse'
-            ? reasonTitle(m.operation.reason)
-            : m.undone ? 'Movimentação desfeita' : isIncome(m.entry.category) ? 'Recebimento' : 'Pagamento';
           const goal = m.goalId && goalNames.get(m.goalId);
           const linkedOccurrence = projected.findEntry(m.entry.id)?.series;
+          const seriesLabel = linkedOccurrence && (linkedOccurrence.total ? 'Parcelamento' : 'Recorrência');
+          const description = [brDate(m.operation.effectiveDate), seriesLabel, goal && `Meta: ${goal}`,
+            projected.opening && m.operation.effectiveDate < projected.opening.referenceDate && 'Fora da apuração']
+            .filter(Boolean).join(' · ');
           return <li key={m.operation.id}>
-            <div className="flex items-center justify-between gap-2">
-              <strong className="text-xs font-semibold text-slate-100 min-w-0 truncate">{kindLabel} · {m.entry.description}</strong>
-              <span className={`text-xs font-bold tabular-nums shrink-0 ${m.undone || m.effect === 0 ? 'text-slate-400' : m.effect > 0 ? 'money-positive' : 'money-negative'}`}>
-                {m.undone ? 'Sem efeito' : formatBRL(m.effect)}
-              </span>
-            </div>
-            <span className="text-[11px] text-slate-400 mt-0.5">
-              {brDate(m.operation.effectiveDate)}{goal ? ` · Meta: ${goal}` : ''}{projected.opening && m.operation.effectiveDate < projected.opening.referenceDate ? ' · Fora da apuração' : ''}
-            </span>
-            {linkedOccurrence && <button type="button" className="compact-action" onClick={() => {
-              showSeries(undefined);
-              select(m.entry.id);
-            }}>Ver lançamento · {linkedOccurrence.total ? 'Parcelamento' : 'Recorrência'}</button>}
-            <RecordIdentifiers>Operação {m.operation.id}
-              {m.operation.kind === 'reverse' && (' · Registro vinculado ' + m.operation.settlementId)}</RecordIdentifiers>
+            <MovementRow label={`${movementLabel(m)} · ${m.entry.description}`} description={description}
+              amount={movementValue(m)} dialog={!linkedOccurrence}
+              expanded={linkedOccurrence ? selected === m.entry.id && selectedMovement === m.operation.id : undefined}
+              tone={m.undone || m.effect === 0 ? 'text-slate-400' : m.effect > 0 ? 'money-positive' : 'money-negative'}
+              onClick={event => {
+                selectMovement(m.operation.id);
+                if (!linkedOccurrence) return;
+                movementOpener.current = event.currentTarget;
+                showSeries(undefined);
+                select(m.entry.id);
+                requestOccurrenceFocus(request => request + 1);
+              }} />
           </li>;
         })}</ul>
       </section>}
@@ -763,15 +843,23 @@ export function WalletPanel({screen, openStore, onNavigate, context, onMetas, on
         <h3 id="transfer-history-title">{transfersOnly ? 'Histórico filtrado' : 'Movimentações da reserva e das metas'}</h3>
         {reserveRows.length === 0 && <p className="wallet-feedback">Nenhuma transferência interna para estes filtros.</p>}
         <ul className="wallet-audit">{reserveRows.map(row => <li key={row.id}>
-          <div className="flex items-start justify-between gap-2">
-            <strong className="text-xs">{row.label}</strong>
-            {row.amount !== undefined && <span className="text-xs font-bold tabular-nums">{formatBRL(row.amount)}</span>}
-          </div>
-          <small>{brDate(row.date)}{row.goal ? ` · ${row.goal}` : ''}</small>
-          {row.internal && <small>{row.origin} → {row.destination}</small>}
-          <RecordIdentifiers>Operação {row.id}</RecordIdentifiers>
+          <MovementRow label={row.label} description={[brDate(row.date), row.goal,
+            row.internal && [row.origin, row.destination].filter(Boolean).join(' → ')].filter(Boolean).join(' · ')}
+            amount={row.amount === undefined ? undefined : formatBRL(row.amount)}
+            dialog onClick={() => selectMovement(row.id)} />
         </li>)}</ul>
       </section>}
+      {activeMovement && !activeOccurrence && <MovementDetails title={movementLabel(activeMovement)}
+        description={activeMovement.entry.description} date={activeMovement.operation.effectiveDate}
+        amount={movementValue(activeMovement)} onClose={() => selectMovement(undefined)}>
+        <MovementIdentifiers movement={activeMovement} history={record?.operations ?? []} />
+      </MovementDetails>}
+      {activeReserveRow && <MovementDetails title={activeReserveRow.label} description={activeReserveRow.goal}
+        date={activeReserveRow.date} amount={activeReserveRow.amount === undefined ? undefined : formatBRL(activeReserveRow.amount)}
+        origin={activeReserveRow.origin} destination={activeReserveRow.destination} onClose={() => selectMovement(undefined)}>
+        <p>Operação {activeReserveRow.id}</p>
+        {activeReserveRow.goalId && <p>Meta {activeReserveRow.goalId}</p>}
+      </MovementDetails>}
     </section>}
   </>;
 }
