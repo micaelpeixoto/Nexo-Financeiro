@@ -215,3 +215,11 @@ O realizado usa data efetiva e respeita D57. Períodos anteriores à referência
 O adaptador lê carteira, orçamento e versão em uma transação de leitura do IndexedDB v7. Antes de gerar o CSV, a aplicação verifica titular, geração, mutação e dia civil. O CSV preserva valores numéricos com sinal e trata campos textuais que poderiam ser interpretados como fórmulas. A restauração continua pelo fluxo próprio de backup JSON. [Leitura conjunta](../../v2/src/modules/financeiro/infrastructure/indexeddb-reports.ts)
 
 A Inteligência do Momento compartilha com o Início a leitura, a data civil, o orçamento e as projeções. As regras locais selecionam até três cartões e indicam seus destinos no Extrato, Orçamento ou Metas. Dívidas pendentes anteriores à referência da abertura podem aparecer nos alertas. A consulta e as sugestões não gravam operações, e a etapa preserva os contratos e o esquema do banco. [Regras de inteligência](../../v2/src/modules/financeiro/application/moment-insights.ts) · [Decisões](DECISOES.md#relatórios-e-inteligência-determinística-da-029)
+
+## Validação integrada e encerramento da 02.10
+
+A V2 integra boas-vindas, tutorial e manual ilustrado na camada de apresentação. O menu Mais permite reabrir a orientação e acessar a demonstração isolada. O guia tem sete capítulos, índice, navegação direta e cinco imagens WebP com textos alternativos. A preferência local de boas-vindas fica separada da carteira, dos orçamentos e dos backups. O refinamento visual do Gemini seguiu a divisão de responsabilidades de D95.
+
+No Extrato, linhas acionáveis levam aos detalhes das movimentações. Os identificadores e vínculos são consultáveis nos detalhes, com as ações existentes de séries e o retorno de foco ao acionador. O ajuste dos cartões de orçamento conserva moeda, sinal e centavos. As alterações são de apresentação e preservam as regras financeiras, o IndexedDB v7, o isolamento da demonstração e a restauração segura.
+
+O piloto aguarda a devolução do foco após cancelar a recuperação da cópia preventiva e verifica o alvo do clique nativo em Início. A execução oficial cobre persistência, coexistência e seis combinações visuais. A avaliação física refere-se ao APK VAL22. O refinamento posterior do Extrato foi verificado no Chrome gerenciado. [Registro técnico](REGISTRO_TECNICO.md#validação-integrada-e-encerramento-da-0210)

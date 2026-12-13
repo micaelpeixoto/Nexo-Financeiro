@@ -154,6 +154,13 @@
 - **D95 — Responsabilidades e APK experimental.** O proprietário aprova escopo e direção visual. O Gemini contribui com propostas de apresentação. O Codex integra e valida o código dentro das autorizações, e o Nikola realiza a revisão independente. Gerar APK experimental quando a relevância das alterações justificar avaliação em dispositivo, com dados fictícios, armazenamento isolado e assinatura de desenvolvimento. Correções exclusivamente documentais ou testes de CI dispensam APK.
 - **D96 — Encerramento da 02.9.** Registrar os critérios AC29 no escopo autorizado, incluindo CI sobre árvore idêntica à integrada e evidências do PR funcional. O AC29-18 exige também integração documental autorizada e revisão independente final. REL11 e REL12 seguem fora do escopo entregue. A 02.10 depende de autorização própria. [Estado e critérios](PLANO_MODERNIZACAO.md#029--relatórios-e-inteligência-determinística)
 
+## Validação integrada e encerramento da 02.10
+
+- **D97 — Experiência de orientação.** Mostrar boas-vindas no primeiro acesso, com opção de pular e reabrir pelo menu Mais. Guardar a preferência separadamente dos dados financeiros. Manter a ajuda contextual e oferecer tutorial, manual ilustrado e acesso opcional à demonstração isolada. Aplicar a divisão de responsabilidades de D95 ao refinamento visual.
+- **D98 — Apresentação do Extrato e dos valores.** Tornar as linhas de movimentação acionáveis, com indicador discreto, foco nos detalhes e retorno ao acionador. Exibir identificadores e vínculos sob demanda nos detalhes, preservando parcelamentos, recorrências, estornos, reembolsos e transferências. Preservar moeda, sinal e centavos nos cartões de orçamento em telas estreitas, inclusive no Lazer.
+- **D99 — Evidência proporcional de qualidade.** Validar finanças, persistência e desempenho com dados fictícios. Preservar os eventos nativos e as verificações do piloto, incluindo a devolução do foco no cancelamento da recuperação da cópia preventiva. Distinguir evidências do Android físico das verificações no navegador. Preservar o histórico das intermitências e indicar causas indeterminadas. Reutilizar o CI aprovado mediante identidade da árvore, conforme D80.
+- **D100 — Saída da fase 02.** Registrar a conclusão funcional da 02.10 após a integração do PR nº 30 e o parecer independente pós-merge. Encerrar formalmente AC210-18, a 02.10 e a fase 02 após integração documental autorizada e revisão independente final. A fase 03 depende de autorização própria. [Plano da 02.10](PLANO_MODERNIZACAO.md#0210--validação-integrada-e-encerramento)
+
 ## Questões para revisão
 
 - **P01 — Hub e Compras.** Manter em avaliação até existir uma necessidade demonstrada. A arquitetura de app único foi decidida em D18.
