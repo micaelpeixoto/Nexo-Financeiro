@@ -594,10 +594,40 @@ O [artefato 16628521580](https://github.com/micaelpeixoto/Nexo-Financeiro/action
 
 Os 198 testes locais pertencem a um recorte mais amplo que o CI. No Chrome gerenciado, as três visões e a Inteligência do Momento foram verificadas em 320, 360 e 390 px com fontes permitidas e bloqueadas. Também foram verificados filtros, foco, sinais, barras proporcionais, valores extremos e CSV conciliado. O Chromium CLI local encerrou na inicialização. Os quatro cenários nativos foram depois aprovados no CI oficial. A medição de desempenho da renderização de histórico extenso permanece sem evidência.
 
-AC29-01–AC29-16 têm evidências no escopo executado. AC29-17 ficou fora da entrega autorizada. AC29-18 permanece parcial até a integração documental autorizada e a revisão independente final. [Critérios de saída](PLANO_MODERNIZACAO.md#029--relatórios-e-inteligência-determinística) · [Decisões](DECISOES.md#relatórios-e-inteligência-determinística-da-029)
+AC29-01–AC29-16 têm evidências no escopo executado. AC29-17 ficou fora da entrega autorizada. O PR documental #29 foi integrado em `cc13e2e1daa86fe8893807847cb56d3360ec03ce`. O Nikola aprovou AC29-18 na revisão independente final e a 02.9 foi encerrada. [Critérios de saída](PLANO_MODERNIZACAO.md#029--relatórios-e-inteligência-determinística) · [Decisões](DECISOES.md#relatórios-e-inteligência-determinística-da-029)
 
 ### Pendências destinadas à 02.10
 
 - Tutorial completo, manual ilustrado e boas-vindas. Ajuste de quebra de valores monetários do cartão Lazer em telas estreitas.
 - Investigar os timeouts do backup visual na primeira tentativa do CI documental da 02.8. A segunda tentativa passou sem correção da causa. Preservar também o histórico de intermitências anteriores do piloto, incluindo o PR #23, sem presumir causa comum.
 - Realizar validação final em Android físico com dados fictícios. O APK experimental R01 da 02.9 teve pacote, assinatura, isolamento e bytes do build conferidos. A instalação da 02.9 em aparelho físico e o download de CSV pelo WebView permanecem pendentes. Gerar APK quando a alteração justificar avaliação no dispositivo e preservar os pacotes existentes. [Plano da 02.10](PLANO_MODERNIZACAO.md#0210--validação-integrada-e-encerramento)
+
+## Validação integrada e encerramento da 02.10
+
+### Planejamento, implementação e revisões
+
+| Rodada | Entrega |
+| --- | --- |
+| VAL01–VAL07 | Planejamento da auditoria integrada, orientação de uso, correção do cartão Lazer, investigação do piloto, avaliação de desempenho e roteiro de Android. Definição de AC210-01–AC210-18. |
+| VAL08–VAL11 | Aprovação de AC29-18 registrada. Auditoria local com dados fictícios e testes dirigidos de conciliação, isolamento, persistência, recuperação e backup. Achados classificados pelas prioridades de D80. |
+| VAL12–VAL16 | Ajuste do piloto para aguardar a devolução do foco após cancelar a recuperação da cópia preventiva. Boas-vindas, tutorial, manual ilustrado e correção de valores monetários nos cartões. |
+| VAL17–VAL22 | Integração do refinamento visual do Gemini, com identidade aprovada, sete capítulos, cinco imagens WebP e textos alternativos preservados. Navegação direta, Escape e retorno ao acionador verificados. Comparativo de desempenho e APK experimental isolado, assinado para desenvolvimento. |
+| VAL23–VAL26 | Cartões de movimentação do Extrato acionáveis, com indicador discreto e identificadores nos detalhes. Conferência de foco, vínculos e totais preservados. Renderização, filtros e paginação medidos no Chrome gerenciado com histórico extenso. |
+| VAL27–VAL30 | Inclusão de `wallet-views.test.ts` no workflow, preservando as etapas anteriores. Publicação do PR #30 e conferência da árvore, do CI e do artefato. |
+| VAL31–VAL34 | Integração funcional por merge convencional e reutilização do CI pela identidade integral da árvore. Artefato preservado e integração aprovada pelo Nikola na revisão pós-merge. |
+
+O proprietário informou funcionamento correto do APK VAL22 em Android físico e solicitou refinamento no Extrato. A confirmação física é geral e refere-se ao VAL22. Os ajustes posteriores foram verificados no Chrome gerenciado. A documentação disponível do parecer físico tem alcance geral, inclusive para a persistência, o download de CSV e o teclado virtual. As verificações específicas do CSV e do backup no navegador integram as evidências técnicas.
+
+### Integração, CI e preservação
+
+- [PR #30](https://github.com/micaelpeixoto/Nexo-Financeiro/pull/30) integrado em 13/12/2026 às 09h15min02s (Brasília). Merge definitivo `a9c0f053573452d656c1b56208f359a5cdb0f399`, pais `cc13e2e1daa86fe8893807847cb56d3360ec03ce` e `162be51f4539c117bf7ead1604e9e2d207e36f1f`. Merge temporário testado `392bce9e02a176764fa6b4ab1be60e8895fda48a`. Árvore publicada, testada e integrada `d8e89c128e67c626d3001bdb1331b867fb0202f3`. Diff de 21 arquivos, +1.201/−47, com preservação da `main` e das demais referências.
+- [CI 49099388722](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/49099388722), tentativa 1, job 151033780312. 50/50 etapas, 193/193 testes, 43 caminhos TypeScript obrigatórios, dois builds isolados, seis combinações visuais em 320, 360 e 390 px e 82 registros nativos aprovados. O piloto confirmou o clique em Início após o cancelamento nas seis combinações. A suíte local executou 202 testes em uma seleção mais ampla.
+- [Artefato 16670491024](https://github.com/micaelpeixoto/Nexo-Financeiro/actions/runs/49099388722/artifacts/16670491024), 42 arquivos, 1.989.462 bytes compactados e 4.541.110 descompactados. SHA-256 `d5b2efd0e4c2b7fc19a09eee08c3154397c22aeae67d65b3fbd22127498f7e2e`. Cópia preservada fora da retenção do GitHub. A expiração original foi registrada para 16/12/2026 às 07h40min19s (Brasília). A consolidação reutiliza o CI aprovado, com custo adicional de R$ 0,00 na rodada documental.
+
+### Desempenho, limites e saída
+
+A comparação VAL19 usou 13 e 24.013 operações fictícias. No cenário extenso, a mediana de restauração e validação foi de 361,4 ms na base e 371,1 ms na candidata. A exportação com releitura ficou em 47,6 ms e 53,5 ms, respectivamente. O CSV de referência conciliou 1.220 linhas e efeito de −R$ 20.487,34, resultado também confirmado no CI oficial. A avaliação complementar do Chrome gerenciado verificou a paginação de 24, 48 e 72 linhas, filtros e três larguras com fontes permitidas ou bloqueadas, sem transbordamento. As medições de interface incluem a espera pelo agendamento de quadros. A medição de desempenho do WebView em aparelho permanece em aberto.
+
+As evidências de intermitência do PR #23 e dos timeouts de backup do PR #27 permanecem arquivadas. A investigação encontrou divergências de foco e alvo em evidências específicas. A causa definitiva das falhas históricas continua indeterminada. A primeira tentativa do CI do PR #30 passou nas seis combinações. O Chromium pela linha de comando teve limitação local; as validações dirigidas usaram o Chrome gerenciado e o piloto completo passou no runner oficial.
+
+A fase 02 está funcionalmente concluída. A integração funcional e o parecer pós-merge estão concluídos. AC210-18, a 02.10 e o encerramento formal da fase 02 aguardam integração documental autorizada e revisão independente final. [Plano da 02.10](PLANO_MODERNIZACAO.md#0210--validação-integrada-e-encerramento)
